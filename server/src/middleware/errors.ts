@@ -9,6 +9,8 @@ export function notFoundHandler(_req: Request, res: Response) {
 
 // Express recognizes error handlers by their 4-argument signature.
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+  // Saved for the activity log.
+  res.locals.errorMessage = err instanceof Error ? err.message : String(err);
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message, details: err.details });
     return;

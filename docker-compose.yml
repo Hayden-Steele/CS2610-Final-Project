@@ -29,10 +29,11 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
       UPLOAD_DIR: /app/uploads
       MIGRATE_ON_START: "true"
+      LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-90}
     volumes:
       - uploads:/app/uploads
-    ports:
-      - "${API_PORT:-3000}:3000"
+    # No host port: the API is only reachable through nginx (/api on the client port),
+    # so client IPs in the activity log come from nginx and can't be forged.
     depends_on:
       db:
         condition: service_healthy

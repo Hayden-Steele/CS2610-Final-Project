@@ -6,6 +6,7 @@
   "scripts": {
     "postinstall": "npm --prefix server install && npm --prefix client install",
     "migrate": "npm --prefix server run migrate",
+    "db:reset": "npm --prefix server run reset",
     "server-dev": "npm --prefix server run dev",
     "client-dev": "npm --prefix client run dev",
     "test": "npm --prefix server test",
@@ -14,6 +15,7 @@
     "db": "docker compose up -d db",
     "docker": "docker compose up --build",
     "docker:dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
+    "docker:reset": "docker compose exec server sh -c 'if [ -d dist ]; then node dist/db/reset-cli.js --yes; else npx tsx src/db/reset-cli.ts --yes; fi'",
     "docker:down": "docker compose down"
   }
 }

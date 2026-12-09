@@ -24,10 +24,10 @@ Open **http://localhost:8080** and register an account. Migrations run automatic
 | Container | What it is | Host port |
 |-----------|-----------|-----------|
 | `db`      | PostgreSQL 17 (data in the `pgdata` volume) | 5432 |
-| `server`  | Express API (uploads in the `uploads` volume) | 3000 |
+| `server`  | Express API (uploads in the `uploads` volume). Not published on the host: it's reached through nginx, so logged IPs can't be forged. | — |
 | `client`  | nginx serving the built SPA, proxying `/api` and `/uploads` to `server` | 8080 |
 
-Change host ports with `DB_PORT`, `API_PORT` or `CLIENT_PORT`, and set `JWT_SECRET` for anything beyond local use, e.g. `JWT_SECRET=$(openssl rand -hex 32) docker compose up --build`.
+Change host ports with `DB_PORT` or `CLIENT_PORT`, and set `JWT_SECRET` for anything beyond local use, e.g. `JWT_SECRET=$(openssl rand -hex 32) docker compose up --build`. `LOG_RETENTION_DAYS` (default 90, 0 = forever) controls how long activity logs are kept.
 
 **Development with hot reload:**
 
@@ -35,9 +35,16 @@ Change host ports with `DB_PORT`, `API_PORT` or `CLIENT_PORT`, and set `JWT_SECR
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 ```
 
-Open **http://localhost:5173**. Source folders are mounted into the containers, so edits reload automatically.
+Open **http://localhost:5173**. Source folders are mounted into the containers, so edits reload automatically. The dev setup also publishes the API on port 3000 (`API_PORT`).
 
 Stop with `docker compose down`. Add `-v` to also delete the database and uploaded photos.
+
+**Reset the database** (deletes every table and uploaded photo, then re-runs the migrations; the next account created becomes the admin):
+
+```bash
+npm run docker:reset   # while the Docker stack is running
+npm run db:reset       # without Docker; asks you to type "reset" (add -- --yes to skip)
+```
 
 ## Running without Docker
 
@@ -109,6 +116,13 @@ New accounts start with two example rules, turned off: "Cold day: warm shirt" (t
 ### Weather
 Forecasts come from `api.weather.gov` (US only) and are cached in `weather_cache` for an hour. If NWS is down, the last cached forecast is used. If there's no forecast at all, outfits are still planned, and weather conditions simply count as false. City search in Settings uses the free Open-Meteo geocoding API. You can also use your browser's location or type coordinates.
 
+### Admin panel and activity logging
+- **The first account created becomes the admin.** Sign-ups are serialized with a Postgres advisory lock, so only one account can be first. On an existing database, migration 003 makes the oldest account the admin. Admins can promote or demote others, but can't demote or delete themselves.
+- **Admin → Users** lists every user with item, rule, outfit and log counts and storage used (database rows, photos, logs). Open a user to see their account details, a usage breakdown, and their full activity history. From there you can **reset their password** (generate a temporary one or set one) or **delete the user**. A reset bumps `token_version`, which signs the user out on every device. Deleting removes all their rows (cascade) and photo files.
+- **Admin → Logs** shows the activity log with filters for user, action (`item.` matches every item action), method, status class, IP, free-text search over path and details, and a time range. Click a row for details and user agent; click an action or IP to filter by it. Pages of 100, with "Load more".
+- **What is logged:** every `/api` request except the health check. Each entry records time, user id and email, client IP, method, path, status, duration and user agent. Changes get a named action with details, such as `item.update` with before→after values, `rule.update`, `outfit.worn`, `laundry.washed`, `settings.update`, `tag.*`, `daytag.*`, `auth.login_failed` (with the email tried), and `admin.*`. Other requests are named from their route (`GET /api/items/:id`). There are also system events: `system.start`, `system.stop`, `system.weather_fallback`, `system.logs_pruned`. Password and token fields are always redacted.
+- **How:** `requestLogger` middleware queues one entry per request when the response finishes. `services/activityLog.ts` writes the queue in batched multi-row inserts every second, so requests never wait on logging, and flushes on shutdown. Logs have no foreign key to `users`, so a deleted user's history stays searchable by their id and email.
+
 ## API
 
 All endpoints return JSON. Everything except `/api/auth` requires the login cookie.
@@ -126,6 +140,9 @@ All endpoints return JSON. Everything except `/api/auth` requires the login cook
 | `GET/POST /api/tags`, `PUT/DELETE /api/tags/:id` | Clothing tags (items take `tagIds` as a JSON array field) |
 | `GET/POST /api/day-tags`, `PUT/DELETE /api/day-tags/:id` | Day tags with repeating `weekdays` |
 | `GET /api/day-tags/calendar?from&to` · `PUT /api/day-tags/:id/dates/:date` | Tags in effect per date · set a date to `on`, `off` or `default` |
+| `GET /api/admin/users[?q]` · `GET/DELETE /api/admin/users/:id` | Admin: users with usage · one user · delete user and data |
+| `POST /api/admin/users/:id/reset-password` · `PUT /api/admin/users/:id/admin` | Admin: reset password (body `password` optional; omit to generate) · grant or remove admin |
+| `GET /api/admin/logs?userId&user&action&method&status&ip&q&from&to&before&limit` · `GET /api/admin/logs/actions` | Admin: search logs (keyset paging by `before`) · distinct action names |
 
 ## Database
 
@@ -144,3 +161,8 @@ All endpoints return JSON. Everything except `/api/auth` requires the login cook
 - `tags` and `item_tags`: clothing tags, many-to-many with items
 - `day_tags`: day tags, with the weekdays each one repeats on (`SMALLINT[]`)
 - `day_tag_dates`: per-date exceptions (`applied` true adds the tag, false removes it)
+
+`server/migrations/003_admin_logging.sql`:
+
+- `users.is_admin`, `users.token_version` (for revoking sessions), `users.last_login_at`; `items.image_bytes`
+- `activity_logs`: the request and event log, indexed by time, user, action and IP

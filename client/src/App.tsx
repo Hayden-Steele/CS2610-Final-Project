@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from './auth/AuthContext';
 import Layout from './components/Layout';
 import { Spinner } from './components/ui';
+import { AdminLogsPage, AdminUserPage, AdminUsersPage } from './pages/AdminPages';
 import AuthPage from './pages/AuthPage';
 import CalendarPage from './pages/CalendarPage';
 import DashboardPage from './pages/DashboardPage';
@@ -11,6 +12,12 @@ import RulesPage from './pages/RulesPage';
 import SchedulePage from './pages/SchedulePage';
 import SettingsPage from './pages/SettingsPage';
 import WardrobePage from './pages/WardrobePage';
+
+function RequireAdmin({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (!user?.isAdmin) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -40,6 +47,9 @@ export default function App() {
         <Route path="schedule" element={<SchedulePage />} />
         <Route path="laundry" element={<LaundryPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="admin" element={<RequireAdmin><AdminUsersPage /></RequireAdmin>} />
+        <Route path="admin/users/:id" element={<RequireAdmin><AdminUserPage /></RequireAdmin>} />
+        <Route path="admin/logs" element={<RequireAdmin><AdminLogsPage /></RequireAdmin>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

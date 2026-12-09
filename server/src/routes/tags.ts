@@ -4,6 +4,7 @@ import { query } from '../db/pool.js';
 import { addDays, DATE_RE } from '../lib/dates.js';
 import { conflict, idParam, notFound } from '../lib/http.js';
 import { uid } from '../middleware/auth.js';
+import { audit } from '../middleware/requestLog.js';
 import { dateRange, loadDayTagSchedule, resolveDayTags } from '../services/dayTags.js';
 
 const name = z.string().trim().min(1, 'Name is required').max(40);
@@ -48,6 +49,7 @@ tagsRouter.post('/', async (req, res) => {
       uid(req), body.name, body.color ?? null,
     ]),
   );
+  audit(req, 'tag.create', { entityType: 'tag', entityId: rows[0]!.id, details: { name: rows[0]!.name, color: rows[0]!.color } });
   res.status(201).json({ tag: toTagDto(rows[0]!) });
 });
 
@@ -60,12 +62,14 @@ tagsRouter.put('/:id', async (req, res) => {
     ),
   );
   if (!rows[0]) throw notFound('Tag');
+  audit(req, 'tag.update', { entityType: 'tag', entityId: rows[0].id, details: { ...body } });
   res.json({ tag: toTagDto(rows[0]) });
 });
 
 tagsRouter.delete('/:id', async (req, res) => {
-  const { rowCount } = await query('DELETE FROM tags WHERE id = $1 AND user_id = $2', [idParam(req.params.id), uid(req)]);
-  if (!rowCount) throw notFound('Tag');
+  const { rows } = await query<{ id: number; name: string }>('DELETE FROM tags WHERE id = $1 AND user_id = $2 RETURNING id, name', [idParam(req.params.id), uid(req)]);
+  if (!rows[0]) throw notFound('Tag');
+  audit(req, 'tag.delete', { entityType: 'tag', entityId: rows[0].id, details: { name: rows[0].name } });
   res.status(204).end();
 });
 
@@ -94,6 +98,7 @@ dayTagsRouter.post('/', async (req, res) => {
       [uid(req), body.name, body.color ?? null, body.weekdays ?? []],
     ),
   );
+  audit(req, 'daytag.create', { entityType: 'day_tag', entityId: rows[0]!.id, details: toDayTagDto(rows[0]!) });
   res.status(201).json({ dayTag: toDayTagDto(rows[0]!) });
 });
 
@@ -118,6 +123,7 @@ dayTagsRouter.put('/:id', async (req, res) => {
     ),
   );
   if (!rows[0]) throw notFound('Day tag');
+  audit(req, 'daytag.update', { entityType: 'day_tag', entityId: rows[0].id, details: { ...body } });
   res.json({ dayTag: toDayTagDto(rows[0]) });
 });
 
@@ -128,7 +134,7 @@ dayTagsRouter.put('/:id', async (req, res) => {
 dayTagsRouter.put('/:id/dates/:date', async (req, res) => {
   const date = z.string().regex(DATE_RE).parse(req.params.date);
   const { state } = z.object({ state: z.enum(['on', 'off', 'default']) }).parse(req.body);
-  const { rows } = await query<{ id: number }>('SELECT id FROM day_tags WHERE id = $1 AND user_id = $2', [idParam(req.params.id), uid(req)]);
+  const { rows } = await query<{ id: number; name: string }>('SELECT id, name FROM day_tags WHERE id = $1 AND user_id = $2', [idParam(req.params.id), uid(req)]);
   const tag = rows[0];
   if (!tag) throw notFound('Day tag');
   if (state === 'default') {
@@ -140,11 +146,13 @@ dayTagsRouter.put('/:id/dates/:date', async (req, res) => {
       [tag.id, date, state === 'on'],
     );
   }
+  audit(req, 'daytag.date_set', { entityType: 'day_tag', entityId: tag.id, details: { name: tag.name, date, state } });
   res.status(204).end();
 });
 
 dayTagsRouter.delete('/:id', async (req, res) => {
-  const { rowCount } = await query('DELETE FROM day_tags WHERE id = $1 AND user_id = $2', [idParam(req.params.id), uid(req)]);
-  if (!rowCount) throw notFound('Day tag');
+  const { rows } = await query<{ id: number; name: string }>('DELETE FROM day_tags WHERE id = $1 AND user_id = $2 RETURNING id, name', [idParam(req.params.id), uid(req)]);
+  if (!rows[0]) throw notFound('Day tag');
+  audit(req, 'daytag.delete', { entityType: 'day_tag', entityId: rows[0].id, details: { name: rows[0].name } });
   res.status(204).end();
 });

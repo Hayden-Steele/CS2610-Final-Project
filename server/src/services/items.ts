@@ -10,6 +10,7 @@ export interface ItemRow {
   color: string;
   warmth: number;
   image_path: string | null;
+  image_bytes?: number | null;
   wear_limit: number;
   wear_count: number;
   created_at: Date;

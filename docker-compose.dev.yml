@@ -10,6 +10,8 @@ services:
       - ./server:/app
       - /app/node_modules
       - uploads:/app/uploads
+    ports:
+      - "${API_PORT:-3000}:3000"
 
   client:
     build:

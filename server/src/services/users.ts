@@ -10,6 +10,10 @@ export interface UserRow {
   longitude: number | null;
   location_name: string | null;
   timezone: string;
+  is_admin: boolean;
+  token_version: number;
+  last_login_at: Date | null;
+  created_at: Date;
 }
 
 export async function getUser(id: number): Promise<UserRow> {
@@ -27,5 +31,6 @@ export function toUserDto(u: UserRow) {
     longitude: u.longitude,
     locationName: u.location_name,
     timezone: u.timezone,
+    isAdmin: u.is_admin,
   };
 }

@@ -16,6 +16,44 @@ export interface User {
   longitude: number | null;
   locationName: string | null;
   timezone: string;
+  isAdmin: boolean;
+}
+
+export interface AdminUser {
+  id: number;
+  email: string;
+  displayName: string;
+  isAdmin: boolean;
+  locationName: string | null;
+  timezone: string;
+  createdAt: string;
+  lastLoginAt: string | null;
+  lastActivityAt: string | null;
+  counts: { items: number; rules: number; outfits: number; washEvents: number; tags: number; dayTags: number; logs: number };
+  bytes: { images: number; items: number; rules: number; outfits: number; other: number; logs: number; database: number; total: number };
+}
+
+export interface LogEntry {
+  id: number;
+  createdAt: string;
+  userId: number | null;
+  userEmail: string | null;
+  ip: string | null;
+  method: string | null;
+  path: string | null;
+  status: number | null;
+  durationMs: number | null;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  details: Record<string, unknown> | null;
+  userAgent: string | null;
+}
+
+export interface LogsResponse {
+  logs: LogEntry[];
+  total: number;
+  nextCursor: number | null;
 }
 
 export interface Item {

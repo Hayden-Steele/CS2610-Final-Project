@@ -9,6 +9,8 @@
     "start": "node dist/index.js",
     "migrate": "tsx src/db/migrate-cli.ts",
     "migrate:prod": "node dist/db/migrate-cli.js",
+    "reset": "tsx src/db/reset-cli.ts",
+    "reset:prod": "node dist/db/reset-cli.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

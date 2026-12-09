@@ -1,0 +1,313 @@
+import { useState } from 'react';
+import { Link, NavLink, useNavigate, useParams } from 'react-router';
+import { api, errorMessage } from '../api/client';
+import type { AdminUser } from '../api/types';
+import { useApi } from '../api/useApi';
+import { useAuth } from '../auth/AuthContext';
+import LogsTable from '../components/LogsTable';
+import { Alert, EmptyState, Modal, PageHeader, Spinner } from '../components/ui';
+import { formatBytes, formatDateTime } from '../lib';
+
+function AdminTabs() {
+  const cls = ({ isActive }: { isActive: boolean }) =>
+    `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-accent text-white' : 'text-stone-300 hover:bg-raised'}`;
+  return (
+    <div className="mb-5 flex gap-1">
+      <NavLink to="/admin" end className={cls}>Users</NavLink>
+      <NavLink to="/admin/logs" className={cls}>Logs</NavLink>
+    </div>
+  );
+}
+
+function AdminBadge() {
+  return <span className="rounded bg-highlight/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-highlight">Admin</span>;
+}
+
+/** Stacked bar: database / photos / logs. */
+function UsageBar({ bytes, max }: { bytes: AdminUser['bytes']; max: number }) {
+  const pct = (n: number) => `${max ? (n / max) * 100 : 0}%`;
+  return (
+    <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-field" title={`Database ${formatBytes(bytes.database)} · Photos ${formatBytes(bytes.images)} · Logs ${formatBytes(bytes.logs)}`}>
+      <span className="bg-accent" style={{ width: pct(bytes.database) }} />
+      <span className="bg-teal-500" style={{ width: pct(bytes.images) }} />
+      <span className="bg-stone-500" style={{ width: pct(bytes.logs) }} />
+    </div>
+  );
+}
+
+// ---------- users list ----------
+
+export function AdminUsersPage() {
+  const [q, setQ] = useState('');
+  const { data, error, loading } = useApi<{ users: AdminUser[] }>(`/admin/users${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`);
+  const navigate = useNavigate();
+  const users = data?.users ?? [];
+  const max = Math.max(1, ...users.map((u) => u.bytes.total));
+  const totals = users.reduce((t, u) => t + u.bytes.total, 0);
+
+  return (
+    <div>
+      <PageHeader title="Admin" />
+      <AdminTabs />
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <input className="input max-w-xs" placeholder="Search email or name" value={q} onChange={(e) => setQ(e.target.value)} />
+        <span className="text-sm text-stone-400">
+          {users.length} users · {formatBytes(totals)}
+        </span>
+        <span className="ml-auto flex items-center gap-3 text-xs text-stone-400">
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-accent" /> Database</span>
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-teal-500" /> Photos</span>
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-stone-500" /> Logs</span>
+        </span>
+      </div>
+      {error && <Alert>{error}</Alert>}
+      {loading && !data ? (
+        <Spinner />
+      ) : users.length === 0 ? (
+        <EmptyState title="No users" />
+      ) : (
+        <div className="card overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-panel text-[11px] uppercase tracking-wide text-stone-500">
+              <tr>
+                {['User', 'Items', 'Rules', 'Outfits', 'Logs', 'Storage', 'Last active', 'Joined'].map((h) => (
+                  <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-black/40">
+              {users.map((u) => (
+                <tr key={u.id} className="cursor-pointer hover:bg-raised/60" onClick={() => navigate(`/admin/users/${u.id}`)}>
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-stone-100">{u.email}</span>
+                      {u.isAdmin && <AdminBadge />}
+                    </div>
+                    {u.displayName && <div className="text-xs text-stone-400">{u.displayName}</div>}
+                  </td>
+                  <td className="px-3 py-2 tabular-nums">{u.counts.items}</td>
+                  <td className="px-3 py-2 tabular-nums">{u.counts.rules}</td>
+                  <td className="px-3 py-2 tabular-nums">{u.counts.outfits}</td>
+                  <td className="px-3 py-2 tabular-nums">{u.counts.logs.toLocaleString()}</td>
+                  <td className="w-44 px-3 py-2">
+                    <div className="mb-1 tabular-nums">{formatBytes(u.bytes.total)}</div>
+                    <UsageBar bytes={u.bytes} max={max} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-stone-400">{formatDateTime(u.lastActivityAt)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-stone-400">{new Date(u.createdAt).toLocaleDateString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- one user ----------
+
+export function AdminUserPage() {
+  const { id } = useParams();
+  const { user: me } = useAuth();
+  const navigate = useNavigate();
+  const { data, setData, error, loading } = useApi<{ user: AdminUser }>(`/admin/users/${id}`);
+  const [modal, setModal] = useState<'reset' | 'delete' | null>(null);
+  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+
+  if (loading && !data) return <Spinner className="mt-16" />;
+  if (error || !data) return <Alert>{error ?? 'User not found'}</Alert>;
+  const u = data.user;
+  const isMe = me?.id === u.id;
+
+  const toggleAdmin = async () => {
+    setMessage(null);
+    try {
+      setData(await api<{ user: AdminUser }>(`/admin/users/${u.id}/admin`, { method: 'PUT', body: { isAdmin: !u.isAdmin } }));
+    } catch (err) {
+      setMessage({ kind: 'error', text: errorMessage(err) });
+    }
+  };
+
+  const rows: Array<[string, number, number | null]> = [
+    ['Items', u.counts.items, u.bytes.items],
+    ['Photos', u.counts.items, u.bytes.images],
+    ['Rules', u.counts.rules, u.bytes.rules],
+    ['Outfits', u.counts.outfits, u.bytes.outfits],
+    ['Wash events', u.counts.washEvents, null],
+    ['Clothing tags', u.counts.tags, null],
+    ['Day tags', u.counts.dayTags, null],
+    ['Profile, washes, tags', 0, u.bytes.other],
+    ['Activity logs', u.counts.logs, u.bytes.logs],
+  ];
+
+  return (
+    <div>
+      <Link to="/admin" className="btn-ghost mb-3 -ml-3">← Users</Link>
+      <PageHeader
+        title={u.email}
+        actions={
+          <>
+            <button className="btn-secondary" onClick={() => setModal('reset')}>Reset password</button>
+            <button className="btn-secondary" disabled={isMe} onClick={toggleAdmin}>{u.isAdmin ? 'Remove admin' : 'Make admin'}</button>
+            <button className="btn-danger" disabled={isMe} onClick={() => setModal('delete')}>Delete user</button>
+          </>
+        }
+      />
+      {message && <div className="mb-4"><Alert kind={message.kind}>{message.text}</Alert></div>}
+
+      <div className="mb-6 grid gap-4 lg:grid-cols-2">
+        <section className="card p-4">
+          <h2 className="mb-3 flex items-center gap-2 font-semibold">Account {u.isAdmin && <AdminBadge />}</h2>
+          <dl className="grid grid-cols-[9rem_1fr] gap-y-1.5 text-sm">
+            <dt className="text-stone-400">ID</dt><dd className="font-mono">{u.id}</dd>
+            <dt className="text-stone-400">Name</dt><dd>{u.displayName || '—'}</dd>
+            <dt className="text-stone-400">Location</dt><dd>{u.locationName ?? '—'}</dd>
+            <dt className="text-stone-400">Time zone</dt><dd>{u.timezone}</dd>
+            <dt className="text-stone-400">Joined</dt><dd>{formatDateTime(u.createdAt)}</dd>
+            <dt className="text-stone-400">Last login</dt><dd>{formatDateTime(u.lastLoginAt)}</dd>
+            <dt className="text-stone-400">Last activity</dt><dd>{formatDateTime(u.lastActivityAt)}</dd>
+          </dl>
+        </section>
+        <section className="card p-4">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="font-semibold">Data usage</h2>
+            <span className="text-lg font-semibold tabular-nums">{formatBytes(u.bytes.total)}</span>
+          </div>
+          <UsageBar bytes={u.bytes} max={u.bytes.total} />
+          <table className="mt-3 w-full text-sm">
+            <tbody className="divide-y divide-black/30">
+              {rows.map(([label, count, bytes]) => (
+                <tr key={label}>
+                  <td className="py-1 text-stone-300">{label}</td>
+                  <td className="py-1 text-right tabular-nums text-stone-400">{count ? count.toLocaleString() : ''}</td>
+                  <td className="w-24 py-1 text-right tabular-nums">{bytes !== null ? formatBytes(bytes) : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+
+      <h2 className="mb-2 font-semibold">Activity</h2>
+      <LogsTable userId={u.id} />
+
+      {modal === 'reset' && <ResetPasswordModal user={u} onClose={() => setModal(null)} />}
+      {modal === 'delete' && (
+        <DeleteUserModal
+          user={u}
+          onClose={() => setModal(null)}
+          onDeleted={() => navigate('/admin', { replace: true })}
+        />
+      )}
+    </div>
+  );
+}
+
+function ResetPasswordModal({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const [mode, setMode] = useState<'generate' | 'set'>('generate');
+  const [password, setPassword] = useState('');
+  const [result, setResult] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ password: string | null }>(`/admin/users/${user.id}/reset-password`, {
+        method: 'POST',
+        body: mode === 'set' ? { password } : {},
+      });
+      setResult(r.password);
+      setDone(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={`Reset password · ${user.email}`} onClose={onClose}>
+      {done ? (
+        <div className="space-y-3">
+          <Alert kind="success">Password reset. The user has been signed out everywhere.</Alert>
+          {result && (
+            <div className="flex items-center gap-2">
+              <code className="flex-1 rounded-md bg-field px-3 py-2 font-mono text-stone-100">{result}</code>
+              <button className="btn-secondary" onClick={() => navigator.clipboard?.writeText(result)}>Copy</button>
+            </div>
+          )}
+          <div className="flex justify-end"><button className="btn-primary" onClick={onClose}>Done</button></div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" className="accent-accent" checked={mode === 'generate'} onChange={() => setMode('generate')} />
+            Generate a temporary password
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" className="accent-accent" checked={mode === 'set'} onChange={() => setMode('set')} />
+            Set a password
+          </label>
+          {mode === 'set' && (
+            <input className="input" type="text" autoComplete="off" placeholder="New password (8+ characters)" value={password} onChange={(e) => setPassword(e.target.value)} />
+          )}
+          {error && <Alert>{error}</Alert>}
+          <div className="flex justify-end gap-2">
+            <button className="btn-secondary" onClick={onClose}>Cancel</button>
+            <button className="btn-primary" disabled={busy || (mode === 'set' && password.length < 8)} onClick={submit}>Reset</button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function DeleteUserModal({ user, onClose, onDeleted }: { user: AdminUser; onClose: () => void; onDeleted: () => void }) {
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await api(`/admin/users/${user.id}`, { method: 'DELETE' });
+      onDeleted();
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Delete user" onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <p>
+          Permanently deletes <span className="font-semibold text-stone-100">{user.email}</span> with {user.counts.items} items,{' '}
+          {user.counts.rules} rules, {user.counts.outfits} outfits and all photos ({formatBytes(user.bytes.images)}). Activity logs are kept.
+        </p>
+        <input className="input" placeholder={user.email} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        {error && <Alert>{error}</Alert>}
+        <div className="flex justify-end gap-2">
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-danger" disabled={busy || confirm !== user.email} onClick={remove}>Delete</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// ---------- logs ----------
+
+export function AdminLogsPage() {
+  return (
+    <div>
+      <PageHeader title="Admin" />
+      <AdminTabs />
+      <LogsTable />
+    </div>
+  );
+}

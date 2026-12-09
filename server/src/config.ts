@@ -15,4 +15,6 @@ export const config = {
   nwsUserAgent: process.env.NWS_USER_AGENT ?? 'OutfitPlanner/1.0 (CS2610 class project)',
   cookieSecure: process.env.COOKIE_SECURE === 'true',
   migrateOnStart: process.env.MIGRATE_ON_START !== 'false',
+  /** Activity logs older than this are deleted; 0 keeps them forever. */
+  logRetentionDays: Number(process.env.LOG_RETENTION_DAYS ?? 90),
 };

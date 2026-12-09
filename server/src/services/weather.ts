@@ -2,6 +2,7 @@ import { config } from '../config.js';
 import { query } from '../db/pool.js';
 import { HttpError } from '../lib/http.js';
 import type { DayWeather } from '../rules/types.js';
+import { logEvent } from './activityLog.js';
 
 const NWS = 'https://api.weather.gov';
 const CACHE_TTL_MS = 60 * 60 * 1000;
@@ -131,6 +132,7 @@ export async function getForecast(loc: Location): Promise<Forecast> {
   } catch (err) {
     if (cached) {
       console.warn(`NWS unavailable, using cached forecast for ${key}:`, (err as Error).message);
+      logEvent('system.weather_fallback', { location: key, error: (err as Error).message });
       return { days: cached.forecast, fetchedAt: cached.fetched_at.toISOString(), stale: true };
     }
     throw err;

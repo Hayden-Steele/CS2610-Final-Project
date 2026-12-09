@@ -16,6 +16,7 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const nav = user?.isAdmin ? [...NAV, { to: '/admin', label: 'Admin' }] : NAV;
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `rounded-md px-3 py-1.5 text-sm font-medium transition ${
@@ -31,7 +32,7 @@ export default function Layout() {
             Outfit Planner
           </NavLink>
           <nav className="ml-4 hidden gap-1 md:flex">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.end} className={linkClass}>
                 {n.label}
               </NavLink>
@@ -55,7 +56,7 @@ export default function Layout() {
         </div>
         {open && (
           <nav className="flex flex-col gap-1 border-t border-edge p-2 md:hidden" onClick={() => setOpen(false)}>
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.end} className={linkClass}>
                 {n.label}
               </NavLink>

@@ -8,6 +8,7 @@ import { config } from '../config.js';
 import { query, withTransaction, type Queryable } from '../db/pool.js';
 import { badRequest, idParam, notFound } from '../lib/http.js';
 import { uid } from '../middleware/auth.js';
+import { audit } from '../middleware/requestLog.js';
 import { ITEM_TYPES } from '../rules/types.js';
 import { ITEM_COLUMNS, listItems, toItemDto, type ItemRow } from '../services/items.js';
 
@@ -89,12 +90,17 @@ itemsRouter.post('/', upload.single('image'), async (req, res) => {
     const userId = uid(req);
     const id = await withTransaction(async (client) => {
       const { rows } = await client.query<{ id: number }>(
-        `INSERT INTO items (user_id, name, type, color, warmth, wear_limit, wear_count, image_path)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-        [userId, body.name, body.type, body.color.toLowerCase(), body.warmth, body.wearLimit, body.wearCount ?? 0, req.file?.filename ?? null],
+        `INSERT INTO items (user_id, name, type, color, warmth, wear_limit, wear_count, image_path, image_bytes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+        [userId, body.name, body.type, body.color.toLowerCase(), body.warmth, body.wearLimit, body.wearCount ?? 0, req.file?.filename ?? null, req.file?.size ?? null],
       );
       await setItemTags(client, userId, rows[0]!.id, body.tagIds ?? []);
       return rows[0]!.id;
+    });
+    audit(req, 'item.create', {
+      entityType: 'item',
+      entityId: id,
+      details: { name: body.name, type: body.type, tagIds: body.tagIds ?? [], image: req.file ? { bytes: req.file.size, mimetype: req.file.mimetype } : null },
     });
     res.status(201).json({ item: toItemDto(await getOwnedItem(userId, id)) });
   } catch (err) {
@@ -109,11 +115,16 @@ itemsRouter.put('/:id', upload.single('image'), async (req, res) => {
     const existing = await getOwnedItem(userId, idParam(req.params.id));
     const body = updateSchema.parse(req.body);
     let imagePath = existing.image_path;
-    if (req.file || body.removeImage === 'true') imagePath = req.file?.filename ?? null;
+    let imageBytes = existing.image_bytes ?? null;
+    if (req.file || body.removeImage === 'true') {
+      imagePath = req.file?.filename ?? null;
+      imageBytes = req.file?.size ?? null;
+    }
 
     await withTransaction(async (client) => {
       await client.query(
-        `UPDATE items SET name = $1, type = $2, color = $3, warmth = $4, wear_limit = $5, wear_count = $6, image_path = $7
+        `UPDATE items SET name = $1, type = $2, color = $3, warmth = $4, wear_limit = $5, wear_count = $6, image_path = $7,
+                image_bytes = $10
           WHERE id = $8 AND user_id = $9`,
         [
           body.name ?? existing.name,
@@ -125,11 +136,23 @@ itemsRouter.put('/:id', upload.single('image'), async (req, res) => {
           imagePath,
           existing.id,
           userId,
+          imageBytes,
         ],
       );
       if (body.tagIds) await setItemTags(client, userId, existing.id, body.tagIds);
     });
     if (imagePath !== existing.image_path) await removeUpload(existing.image_path);
+    const before: Record<string, unknown> = {
+      name: existing.name, type: existing.type, color: existing.color, warmth: existing.warmth,
+      wearLimit: existing.wear_limit, wearCount: existing.wear_count, tagIds: existing.tag_ids,
+    };
+    const changes: Record<string, unknown> = Object.fromEntries(
+      Object.entries(body)
+        .filter(([k, v]) => k !== 'removeImage' && v !== undefined && JSON.stringify(v) !== JSON.stringify(before[k]))
+        .map(([k, v]) => [k, { from: before[k], to: v }]),
+    );
+    if (imagePath !== existing.image_path) changes.image = { from: existing.image_path ? 'photo' : null, to: req.file ? { bytes: req.file.size } : null };
+    audit(req, 'item.update', { entityType: 'item', entityId: existing.id, details: { name: existing.name, changes } });
     res.json({ item: toItemDto(await getOwnedItem(userId, existing.id)) });
   } catch (err) {
     await removeUpload(req.file?.filename);
@@ -141,5 +164,6 @@ itemsRouter.delete('/:id', async (req, res) => {
   const item = await getOwnedItem(uid(req), idParam(req.params.id));
   await query('DELETE FROM items WHERE id = $1', [item.id]);
   await removeUpload(item.image_path);
+  audit(req, 'item.delete', { entityType: 'item', entityId: item.id, details: { name: item.name, type: item.type } });
   res.status(204).end();
 });

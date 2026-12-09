@@ -2,9 +2,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../db/pool.js';
 import { DATE_RE } from '../lib/dates.js';
+import { stableStringify } from '../lib/json.js';
 import { seededRng } from '../lib/rng.js';
 import { badRequest, idParam, notFound } from '../lib/http.js';
 import { uid } from '../middleware/auth.js';
+import { audit } from '../middleware/requestLog.js';
 import { evaluateGraph } from '../rules/evaluate.js';
 import { NODE_TYPES } from '../rules/nodeTypes.js';
 import { BLANK_RULE_GRAPH } from '../rules/starters.js';
@@ -69,6 +71,7 @@ rulesRouter.post('/', async (req, res) => {
      RETURNING *`,
     [uid(req), body.name, JSON.stringify(graph)],
   );
+  audit(req, 'rule.create', { entityType: 'rule', entityId: rows[0]!.id, details: { name: body.name, nodes: graph.nodes.length } });
   res.status(201).json({ rule: toRuleDto(rows[0]!) });
 });
 
@@ -82,6 +85,7 @@ rulesRouter.put('/order', async (req, res) => {
     }
   });
   const { rows } = await query<RuleRow>('SELECT * FROM rules WHERE user_id = $1 ORDER BY priority, id', [userId]);
+  audit(req, 'rule.reorder', { details: { order: rows.map((r) => ({ id: r.id, name: r.name })) } });
   res.json({ rules: rows.map(toRuleDto) });
 });
 
@@ -124,6 +128,11 @@ rulesRouter.post('/test', async (req, res) => {
   const ruleList = body.ruleId ? await withPriority(ctx.user.id, body.ruleId, rules, thisRule) : [thisRule, ...rules];
   const plan = planDay({ date, weather, items, rules: ruleList, dayTagIds, rng: seededRng('test', seed) });
 
+  audit(req, 'rule.test', {
+    entityType: 'rule',
+    entityId: body.ruleId,
+    details: { date, weather: body.weather, dayTagIds, picks: picks.map((p) => p.item.name) },
+  });
   res.json({
     dayTagIds,
     picks: picks.map((p) => ({ nodeId: p.nodeId, item: toItemDto(rows.get(p.item.id)!) })),
@@ -161,11 +170,22 @@ rulesRouter.put('/:id', async (req, res) => {
       WHERE id = $4 AND user_id = $5 RETURNING *`,
     [body.name ?? rule.name, body.enabled ?? rule.enabled, JSON.stringify(graph), rule.id, userId],
   );
+  const changes: Record<string, unknown> = {};
+  if (body.name !== undefined && body.name !== rule.name) changes.name = { from: rule.name, to: body.name };
+  if (body.enabled !== undefined && body.enabled !== rule.enabled) changes.enabled = { from: rule.enabled, to: body.enabled };
+  if (body.graph !== undefined && stableStringify(graph) !== stableStringify(rule.graph)) {
+    changes.graph = {
+      nodes: { from: rule.graph.nodes.length, to: graph.nodes.length },
+      wires: { from: rule.graph.edges.length, to: graph.edges.length },
+    };
+  }
+  audit(req, 'rule.update', { entityType: 'rule', entityId: rule.id, details: { name: rows[0]!.name, changes } });
   res.json({ rule: toRuleDto(rows[0]!) });
 });
 
 rulesRouter.delete('/:id', async (req, res) => {
   const rule = await getOwnedRule(uid(req), idParam(req.params.id));
   await query('DELETE FROM rules WHERE id = $1', [rule.id]);
+  audit(req, 'rule.delete', { entityType: 'rule', entityId: rule.id, details: { name: rule.name } });
   res.status(204).end();
 });

@@ -4,6 +4,7 @@ import { query, withTransaction } from '../db/pool.js';
 import { addDays, DATE_RE } from '../lib/dates.js';
 import { badRequest, conflict } from '../lib/http.js';
 import { uid } from '../middleware/auth.js';
+import { audit } from '../middleware/requestLog.js';
 import { dayTagsForRange } from '../services/dayTags.js';
 import { ITEM_TYPES } from '../rules/types.js';
 import {
@@ -42,7 +43,8 @@ outfitsRouter.post('/today/regenerate', async (req, res) => {
   const ctx = await planningContext(uid(req));
   const current = await getSavedOutfit(ctx.user.id, ctx.today);
   if (current?.worn) throw conflict("Today's outfit is already marked as worn. Undo that first.");
-  await generateOutfit(ctx, ctx.today, Math.random);
+  const plan = await generateOutfit(ctx, ctx.today, Math.random);
+  audit(req, 'outfit.regenerate', { entityType: 'outfit', entityId: ctx.today, details: { items: plan.slots.map((s) => s.item.name) } });
   res.json(await todayResponse(ctx));
 });
 
@@ -68,6 +70,7 @@ outfitsRouter.put('/today', async (req, res) => {
       warnings,
     }),
   );
+  audit(req, 'outfit.override', { entityType: 'outfit', entityId: ctx.today, details: { items: rows.map((r) => r.name) } });
   res.json(await todayResponse(ctx));
 });
 
@@ -85,6 +88,7 @@ outfitsRouter.post('/today/worn', async (req, res) => {
         );
       }
     });
+    audit(req, 'outfit.worn', { entityType: 'outfit', entityId: ctx.today, details: { items: outfit.items.map((i) => i.name) } });
   }
   res.json(await todayResponse(ctx));
 });
@@ -103,6 +107,7 @@ outfitsRouter.delete('/today/worn', async (req, res) => {
         );
       }
     });
+    audit(req, 'outfit.unworn', { entityType: 'outfit', entityId: ctx.today, details: { items: outfit.items.map((i) => i.name) } });
   }
   res.json(await todayResponse(ctx));
 });

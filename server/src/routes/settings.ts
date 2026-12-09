@@ -4,6 +4,7 @@ import { query } from '../db/pool.js';
 import { isValidTimeZone } from '../lib/dates.js';
 import { HttpError } from '../lib/http.js';
 import { uid } from '../middleware/auth.js';
+import { audit } from '../middleware/requestLog.js';
 import { getUser, toUserDto, type UserRow } from '../services/users.js';
 import { lookupPoint } from '../services/weather.js';
 import { config } from '../config.js';
@@ -43,7 +44,15 @@ settingsRouter.put('/', async (req, res) => {
       WHERE id = $6 RETURNING *`,
     [body.displayName ?? user.display_name, body.timezone ?? user.timezone, latitude, longitude, location_name, user.id],
   );
-  res.json({ settings: toUserDto(rows[0]!) });
+  const after = rows[0]!;
+  const changes: Record<string, unknown> = {};
+  if (after.display_name !== user.display_name) changes.displayName = { from: user.display_name, to: after.display_name };
+  if (after.timezone !== user.timezone) changes.timezone = { from: user.timezone, to: after.timezone };
+  if (after.location_name !== user.location_name || after.latitude !== user.latitude || after.longitude !== user.longitude) {
+    changes.location = { from: user.location_name, to: after.location_name, latitude: after.latitude, longitude: after.longitude };
+  }
+  audit(req, 'settings.update', { entityType: 'user', entityId: user.id, details: { changes } });
+  res.json({ settings: toUserDto(after) });
 });
 
 /** City search for the location picker (Open-Meteo geocoding, US only). */
@@ -59,6 +68,7 @@ settingsRouter.get('/geocode', async (req, res) => {
   const data = (await r.json()) as {
     results?: Array<{ name: string; admin1?: string; latitude: number; longitude: number; postcodes?: string[] }>;
   };
+  audit(req, 'settings.geocode', { details: { q, results: data.results?.length ?? 0 } });
   res.json({
     results: (data.results ?? []).map((p) => ({
       name: [p.name, p.admin1].filter(Boolean).join(', '),
