@@ -1,0 +1,19 @@
+{
+  "name": "outfit-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plans daily outfits from your wardrobe, the weather, and your own node-based rules.",
+  "scripts": {
+    "postinstall": "npm --prefix server install && npm --prefix client install",
+    "migrate": "npm --prefix server run migrate",
+    "server-dev": "npm --prefix server run dev",
+    "client-dev": "npm --prefix client run dev",
+    "test": "npm --prefix server test",
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "db": "docker compose up -d db",
+    "docker": "docker compose up --build",
+    "docker:dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
+    "docker:down": "docker compose down"
+  }
+}

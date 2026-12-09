@@ -1,0 +1,146 @@
+# Outfit Planner
+
+Plans your daily outfit from your own wardrobe, the National Weather Service forecast, and rules you build in a node editor. It also tracks wears and tells you when to do laundry.
+
+**Stack:** React + TypeScript (Vite, Tailwind CSS v4, React Router, React Flow) · Express 5 + TypeScript · PostgreSQL 17 · Docker Compose
+
+```
+client/   React SPA (Vite). Served by nginx in production.
+server/   Express JSON API, rule engine, migrations, unit tests.
+docker-compose.yml       db + server + client (production builds)
+docker-compose.dev.yml   override with hot reload for server and client
+```
+
+## Running with Docker (recommended)
+
+Requires Docker Desktop.
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:8080** and register an account. Migrations run automatically when the API starts.
+
+| Container | What it is | Host port |
+|-----------|-----------|-----------|
+| `db`      | PostgreSQL 17 (data in the `pgdata` volume) | 5432 |
+| `server`  | Express API (uploads in the `uploads` volume) | 3000 |
+| `client`  | nginx serving the built SPA, proxying `/api` and `/uploads` to `server` | 8080 |
+
+Change host ports with `DB_PORT`, `API_PORT` or `CLIENT_PORT`, and set `JWT_SECRET` for anything beyond local use, e.g. `JWT_SECRET=$(openssl rand -hex 32) docker compose up --build`.
+
+**Development with hot reload:**
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+Open **http://localhost:5173**. Source folders are mounted into the containers, so edits reload automatically.
+
+Stop with `docker compose down`. Add `-v` to also delete the database and uploaded photos.
+
+## Running without Docker
+
+You need Node 22+ and a PostgreSQL database.
+
+**PostgreSQL setup.** The easiest way is to run only the database container with `npm run db`. Or, with a local PostgreSQL install:
+
+```sql
+CREATE USER outfit WITH PASSWORD 'outfit';
+CREATE DATABASE outfit OWNER outfit;
+```
+
+If your database URL is different, copy `server/.env.example` to `server/.env` and edit `DATABASE_URL`.
+
+Then, from the project root:
+
+```bash
+npm install          # installs server and client dependencies
+npm run migrate      # creates the tables
+npm run server-dev   # API on http://localhost:3000
+npm run client-dev   # app on http://localhost:5173 (in a second terminal)
+```
+
+Other scripts: `npm test` runs the rule-engine, planner, laundry, color and weather unit tests (Vitest). `npm run typecheck` and `npm run build` cover both apps.
+
+## How it works
+
+### Daily outfit
+1. Enabled rules run in priority order (top of the Rules page first). Each rule only sees **clean** items (worn fewer times than its "wears between washes").
+2. Every **Wear This** node that gets an item puts it in that item's slot (shirt, pants, jacket or coat). **The first rule to fill a slot wins.**
+3. Shirt and pants slots that are still empty get a random clean item. Jackets and coats come only from rules.
+4. The result is saved as today's outfit. You can ask for a new suggestion, pick the outfit yourself, and mark it worn. Marking it worn adds a wear to each item, and you can undo that.
+
+Randomness is seeded by user and date, so the dashboard and the calendar agree until you ask for a new suggestion.
+
+### Tags and schedule
+- **Clothing tags** (e.g. *Work*) are created and managed in the Wardrobe (**Tags** button, or **+ New tag** while editing an item). Items can have any number of tags, and the wardrobe can be filtered by tag.
+- **Day tags** (e.g. *Work day*) live on the **Schedule** page. Each one can repeat on chosen weekdays (S M T W T F S toggles). Pick a tag above the month grid, then click or drag across days to add or remove it on those dates. Removing a repeating tag for one date (a holiday, say) shows it struck through.
+- Rules can use both. **Filter by Tag** keeps or drops items with a clothing tag. **Day Has Tag** is true when the day being planned has that day tag, for today's outfit, calendar predictions and rule tests alike.
+
+### Calendar predictions
+The calendar runs the same engine over each forecast day (about 7 days from NWS hourly data). It simulates wearing each predicted outfit, with no washing, so you can see when you'll run out of clean clothes. Nothing is saved. The Laundry page uses the same simulation to list items that will need washing soon.
+
+### Rule editor nodes
+Sockets are color-coded by data type, and only matching types can be wired together. **If / Else** accepts any type. Number inputs that aren't wired show an inline value instead.
+
+| Category | Nodes |
+|----------|-------|
+| Inputs | Clothing Search, Weather (high/low/precip), Date (day of week, month, day, weekend), Day Has Tag, Number |
+| Lists | Filter (warmth / wears left / times worn), Filter by Tag, Filter by Color, Matches Color, Sort, Pick Random, Pick Index, Count |
+| Logic | Compare, AND, OR, NOT, If / Else |
+| Output | Wear This (optional "Only if" condition) |
+
+The editor follows Blender's node editor:
+
+| Action | |
+|--------|-|
+| Shift+A or double-click empty canvas | Search and add a node at the cursor |
+| Drag a wire from a socket into empty space | Search nodes with a compatible socket; the new node is wired up |
+| Drag from an input that already has a wire | Picks the wire up: drop it on another input to move it, or on empty space to disconnect |
+| Search box in the node list | Filter nodes; Enter adds the first match |
+| Shift+D · X / Delete · Home | Duplicate selection · delete · frame all |
+| Middle/right drag · wheel · left drag | Pan · zoom · box select |
+
+Graphs are checked when you save: known node types, valid sockets, matching types, one wire per input, no loops, tag fields pointing at your own tags, and at least one wired Wear This node. Problems are listed in the editor. The **Test** panel runs the unsaved rule against weather and day tags you choose, and also shows the full outfit with all your enabled rules.
+
+New accounts start with two example rules, turned off: "Cold day: warm shirt" (the proposal's example) and "Rain: wear a jacket".
+
+### Weather
+Forecasts come from `api.weather.gov` (US only) and are cached in `weather_cache` for an hour. If NWS is down, the last cached forecast is used. If there's no forecast at all, outfits are still planned, and weather conditions simply count as false. City search in Settings uses the free Open-Meteo geocoding API. You can also use your browser's location or type coordinates.
+
+## API
+
+All endpoints return JSON. Everything except `/api/auth` requires the login cookie.
+
+| Endpoint | |
+|----------|-|
+| `POST /api/auth/register`, `/login`, `/logout`, `GET /api/auth/me` | Accounts (bcrypt hashes, JWT in an httpOnly cookie) |
+| `GET/POST /api/items`, `GET/PUT/DELETE /api/items/:id` | Wardrobe CRUD; `multipart/form-data` with optional `image` |
+| `GET/POST /api/rules`, `GET/PUT/DELETE /api/rules/:id` | Rule CRUD (graph validated on save) |
+| `PUT /api/rules/order` · `POST /api/rules/test` · `GET /api/rules/node-types` | Priority order, dry-run, node definitions |
+| `GET /api/outfits/today` · `PUT /api/outfits/today` · `POST /api/outfits/today/regenerate` | Today's outfit, manual override, re-roll |
+| `POST/DELETE /api/outfits/today/worn` · `GET /api/outfits/calendar?from&to` | Mark worn / undo, calendar history and predictions |
+| `GET /api/laundry` · `POST /api/laundry/washed` · `GET /api/laundry/history` | Due list, mark washed, wash log |
+| `GET /api/weather` · `GET/PUT /api/settings` · `GET /api/settings/geocode?q=` | Forecast, profile and location, city search |
+| `GET/POST /api/tags`, `PUT/DELETE /api/tags/:id` | Clothing tags (items take `tagIds` as a JSON array field) |
+| `GET/POST /api/day-tags`, `PUT/DELETE /api/day-tags/:id` | Day tags with repeating `weekdays` |
+| `GET /api/day-tags/calendar?from&to` · `PUT /api/day-tags/:id/dates/:date` | Tags in effect per date · set a date to `on`, `off` or `default` |
+
+## Database
+
+`server/migrations/001_init.sql`:
+
+- `users`: login, display name, location (lat/lon and NWS place name), time zone
+- `items`: type, color, warmth 1–5, image path, wear limit, wear count (wears since last wash)
+- `rules`: name, priority, enabled, node graph as `JSONB`
+- `outfits`: one per user per date, with worn flag, override flag and warnings
+- `outfit_items`: links outfits and items (many-to-many) and records why each item was picked
+- `wash_events`: one row per item per wash
+- `weather_cache`: last good forecast per location
+
+`server/migrations/002_tags.sql`:
+
+- `tags` and `item_tags`: clothing tags, many-to-many with items
+- `day_tags`: day tags, with the weekdays each one repeats on (`SMALLINT[]`)
+- `day_tag_dates`: per-date exceptions (`applied` true adds the tag, false removes it)

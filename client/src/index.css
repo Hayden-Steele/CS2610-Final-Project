@@ -1,0 +1,57 @@
+@import 'tailwindcss';
+
+/* Blender-inspired dark palette, shared by every page and the node editor. */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #1d1d1d; /* page and editor background */
+  --color-panel: #262626; /* sidebars */
+  --color-header: #2b2b2b; /* top bars */
+  --color-surface: #303030; /* cards, nodes */
+  --color-raised: #3d3d3d; /* hover on surfaces */
+  --color-edge: #3d3d3d; /* subtle borders */
+  --color-field: #222222; /* text inputs */
+  --color-widget: #545454; /* buttons, inline node fields */
+  --color-widget-hover: #656565;
+  --color-popover: #181818; /* menus and search popups */
+  --color-accent: #4772b3; /* Blender selection blue */
+  --color-accent-hover: #5680c2;
+  --color-accent-fg: #8ab4f8; /* links and accent text on dark */
+  --color-highlight: #ffa033; /* active/selected outline */
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-canvas text-stone-200;
+  }
+}
+
+@utility btn {
+  @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition
+    disabled:cursor-not-allowed disabled:opacity-40;
+}
+@utility btn-primary {
+  @apply btn bg-accent text-white hover:bg-accent-hover;
+}
+@utility btn-secondary {
+  @apply btn border border-black/40 bg-widget text-stone-100 hover:bg-widget-hover;
+}
+@utility btn-danger {
+  @apply btn bg-rose-700 text-white hover:bg-rose-600;
+}
+@utility btn-ghost {
+  @apply btn text-stone-300 hover:bg-raised hover:text-stone-100;
+}
+@utility input {
+  @apply w-full rounded-md border border-edge bg-field px-3 py-1.5 text-sm text-stone-100 outline-none
+    placeholder:text-stone-500 focus:border-accent;
+}
+@utility label {
+  @apply mb-1 block text-sm font-medium text-stone-300;
+}
+@utility card {
+  @apply rounded-lg border border-black/50 bg-surface shadow-lg shadow-black/20;
+}

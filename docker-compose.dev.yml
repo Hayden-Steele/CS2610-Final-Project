@@ -1,0 +1,23 @@
+# Development overrides: hot reload for both the API and the Vite dev server.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build   ->  http://localhost:5173
+services:
+  server:
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+      - uploads:/app/uploads
+
+  client:
+    build:
+      target: dev
+    environment:
+      VITE_API_PROXY: http://server:3000
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+    ports: !override
+      - "5173:5173"

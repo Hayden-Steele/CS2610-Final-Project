@@ -1,0 +1,171 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { query, withTransaction } from '../db/pool.js';
+import { DATE_RE } from '../lib/dates.js';
+import { seededRng } from '../lib/rng.js';
+import { badRequest, idParam, notFound } from '../lib/http.js';
+import { uid } from '../middleware/auth.js';
+import { evaluateGraph } from '../rules/evaluate.js';
+import { NODE_TYPES } from '../rules/nodeTypes.js';
+import { BLANK_RULE_GRAPH } from '../rules/starters.js';
+import type { RuleGraph } from '../rules/types.js';
+import { graphSchema, validateGraph } from '../rules/validate.js';
+import { dayTagsForRange, userTagIds } from '../services/dayTags.js';
+import { listItems, toEngineItem, toItemDto } from '../services/items.js';
+import { isClean } from '../services/laundry.js';
+import { planningContext, loadRules } from '../services/outfits.js';
+import { planDay } from '../services/planner.js';
+
+export const rulesRouter = Router();
+
+interface RuleRow {
+  id: number;
+  name: string;
+  priority: number;
+  enabled: boolean;
+  graph: RuleGraph;
+  created_at: Date;
+  updated_at: Date;
+}
+
+const toRuleDto = (r: RuleRow) => ({
+  id: r.id,
+  name: r.name,
+  priority: r.priority,
+  enabled: r.enabled,
+  graph: r.graph,
+  createdAt: r.created_at.toISOString(),
+  updatedAt: r.updated_at.toISOString(),
+});
+
+async function parseGraph(userId: number, input: unknown): Promise<RuleGraph> {
+  const graph = graphSchema.parse(input);
+  const errors = validateGraph(graph, await userTagIds(userId));
+  if (errors.length) throw badRequest('This rule has problems', errors);
+  return graph;
+}
+
+async function getOwnedRule(userId: number, id: number): Promise<RuleRow> {
+  const { rows } = await query<RuleRow>('SELECT * FROM rules WHERE id = $1 AND user_id = $2', [id, userId]);
+  if (!rows[0]) throw notFound('Rule');
+  return rows[0];
+}
+
+rulesRouter.get('/node-types', (_req, res) => {
+  res.json({ nodeTypes: NODE_TYPES });
+});
+
+rulesRouter.get('/', async (req, res) => {
+  const { rows } = await query<RuleRow>('SELECT * FROM rules WHERE user_id = $1 ORDER BY priority, id', [uid(req)]);
+  res.json({ rules: rows.map(toRuleDto) });
+});
+
+rulesRouter.post('/', async (req, res) => {
+  const body = z.object({ name: z.string().trim().min(1).max(100), graph: z.unknown().optional() }).parse(req.body);
+  const graph = body.graph === undefined ? BLANK_RULE_GRAPH : await parseGraph(uid(req), body.graph);
+  const { rows } = await query<RuleRow>(
+    `INSERT INTO rules (user_id, name, priority, graph)
+     VALUES ($1, $2, (SELECT COALESCE(max(priority) + 1, 0) FROM rules WHERE user_id = $1), $3)
+     RETURNING *`,
+    [uid(req), body.name, JSON.stringify(graph)],
+  );
+  res.status(201).json({ rule: toRuleDto(rows[0]!) });
+});
+
+/** Sets priorities from an ordered list of rule ids (first = highest priority). */
+rulesRouter.put('/order', async (req, res) => {
+  const { ids } = z.object({ ids: z.array(z.number().int().positive()).max(500) }).parse(req.body);
+  const userId = uid(req);
+  await withTransaction(async (client) => {
+    for (const [priority, id] of ids.entries()) {
+      await client.query('UPDATE rules SET priority = $1 WHERE id = $2 AND user_id = $3', [priority, id, userId]);
+    }
+  });
+  const { rows } = await query<RuleRow>('SELECT * FROM rules WHERE user_id = $1 ORDER BY priority, id', [userId]);
+  res.json({ rules: rows.map(toRuleDto) });
+});
+
+/**
+ * Tries a rule graph (saved or not) against sample weather without saving anything.
+ * Returns what the rule alone picks, and the full outfit with all enabled rules.
+ */
+rulesRouter.post('/test', async (req, res) => {
+  const body = z
+    .object({
+      graph: z.unknown(),
+      ruleId: z.number().int().positive().optional(),
+      date: z.string().regex(DATE_RE).optional(),
+      /** Day tags to test with; defaults to the tags scheduled on `date`. */
+      dayTagIds: z.array(z.number().int().positive()).max(100).optional(),
+      weather: z.object({
+        high: z.number().finite().nullable(),
+        low: z.number().finite().nullable(),
+        precipChance: z.number().min(0).max(100).nullable(),
+      }),
+    })
+    .parse(req.body);
+  const graph = await parseGraph(uid(req), body.graph);
+  const ctx = await planningContext(uid(req));
+  const date = body.date ?? ctx.today;
+  const weather = { date, ...body.weather, summary: 'Sample weather' };
+  const itemRows = await listItems(ctx.user.id);
+  const rows = new Map(itemRows.map((r) => [r.id, r]));
+  const items = itemRows.map(toEngineItem);
+  const clean = items.filter(isClean);
+  const dayTagIds = body.dayTagIds ?? (await dayTagsForRange(ctx.user.id, date, date)).get(date) ?? [];
+
+  // Same seed for both runs so "this rule picks" agrees with the full outfit.
+  const seed = Math.random();
+  const picks = evaluateGraph(graph, { date, weather, items: clean, dayTagIds, rng: seededRng('test', seed) });
+
+  // Run every enabled rule, using this unsaved graph in place of its saved copy.
+  const rules = (await loadRules(ctx.user.id)).filter((r) => r.id !== body.ruleId);
+  const thisRule = { id: body.ruleId ?? 0, name: 'This rule', graph };
+  const ruleList = body.ruleId ? await withPriority(ctx.user.id, body.ruleId, rules, thisRule) : [thisRule, ...rules];
+  const plan = planDay({ date, weather, items, rules: ruleList, dayTagIds, rng: seededRng('test', seed) });
+
+  res.json({
+    dayTagIds,
+    picks: picks.map((p) => ({ nodeId: p.nodeId, item: toItemDto(rows.get(p.item.id)!) })),
+    outfit: {
+      warnings: plan.warnings,
+      items: plan.slots.map((s) => ({ ...toItemDto(rows.get(s.item.id)!), reason: s.reason })),
+    },
+  });
+});
+
+/** Inserts the rule under test at its saved priority among the enabled rules. */
+async function withPriority(userId: number, ruleId: number, others: Awaited<ReturnType<typeof loadRules>>, rule: (typeof others)[number]) {
+  const { rows } = await query<{ id: number; priority: number }>('SELECT id, priority FROM rules WHERE user_id = $1', [userId]);
+  const priority = new Map(rows.map((r) => [r.id, r.priority]));
+  const mine = priority.get(ruleId) ?? -1;
+  const idx = others.findIndex((r) => (priority.get(r.id) ?? 0) > mine);
+  const list = [...others];
+  list.splice(idx === -1 ? list.length : idx, 0, rule);
+  return list;
+}
+
+rulesRouter.get('/:id', async (req, res) => {
+  res.json({ rule: toRuleDto(await getOwnedRule(uid(req), idParam(req.params.id))) });
+});
+
+rulesRouter.put('/:id', async (req, res) => {
+  const userId = uid(req);
+  const rule = await getOwnedRule(userId, idParam(req.params.id));
+  const body = z
+    .object({ name: z.string().trim().min(1).max(100).optional(), enabled: z.boolean().optional(), graph: z.unknown().optional() })
+    .parse(req.body);
+  const graph = body.graph === undefined ? rule.graph : await parseGraph(uid(req), body.graph);
+  const { rows } = await query<RuleRow>(
+    `UPDATE rules SET name = $1, enabled = $2, graph = $3, updated_at = now()
+      WHERE id = $4 AND user_id = $5 RETURNING *`,
+    [body.name ?? rule.name, body.enabled ?? rule.enabled, JSON.stringify(graph), rule.id, userId],
+  );
+  res.json({ rule: toRuleDto(rows[0]!) });
+});
+
+rulesRouter.delete('/:id', async (req, res) => {
+  const rule = await getOwnedRule(uid(req), idParam(req.params.id));
+  await query('DELETE FROM rules WHERE id = $1', [rule.id]);
+  res.status(204).end();
+});
