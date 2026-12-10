@@ -54,7 +54,7 @@ export function TagEditor<T extends TagLike>({
   onChange,
   extra,
 }: {
-  endpoint: '/tags' | '/day-tags';
+  endpoint: '/tags';
   tags: T[];
   onChange: () => void;
   extra?: (tag: T) => React.ReactNode;

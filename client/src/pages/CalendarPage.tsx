@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { CalendarResponse, DayTag, DayWeather, OutfitItem } from '../api/types';
+import type { CalendarResponse, DayWeather, OutfitItem, Tag } from '../api/types';
 import { useApi } from '../api/useApi';
 import ItemThumb from '../components/ItemThumb';
 import { MonthNav, startOfMonth } from '../components/MonthNav';
@@ -22,9 +22,9 @@ export default function CalendarPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const gridDays = useMemo(() => monthGrid(month), [month]);
   const { data, error, loading } = useApi<CalendarResponse>(`/outfits/calendar?from=${gridDays[0]}&to=${gridDays[41]}`);
-  const dayTagsApi = useApi<{ dayTags: DayTag[] }>('/day-tags');
-  const dayTagMap = useMemo(() => new Map((dayTagsApi.data?.dayTags ?? []).map((t) => [t.id, t])), [dayTagsApi.data]);
-  const tagsOn = (date: string) => (data?.dayTags[date] ?? []).map((id) => dayTagMap.get(id)).filter((t): t is DayTag => !!t);
+  const tagsApi = useApi<{ tags: Tag[] }>('/tags');
+  const tagMap = useMemo(() => new Map((tagsApi.data?.tags ?? []).map((t) => [t.id, t])), [tagsApi.data]);
+  const tagsOn = (date: string) => (data?.dayTags[date] ?? []).map((id) => tagMap.get(id)).filter((t): t is Tag => !!t);
 
   const entries = useMemo(() => {
     const map = new Map<string, DayEntry>();

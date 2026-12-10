@@ -3,3 +3,5 @@ dist
 uploads
 .env
 .DS_Store
+# Local database files, uploads and backups (see docker-compose.yml)
+data/

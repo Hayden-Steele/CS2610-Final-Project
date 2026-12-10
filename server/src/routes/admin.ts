@@ -26,7 +26,6 @@ const USAGE_SQL = `
     (SELECT count(*) FROM outfits WHERE user_id = u.id)::int AS outfits,
     (SELECT count(*) FROM wash_events w JOIN items i ON i.id = w.item_id WHERE i.user_id = u.id)::int AS wash_events,
     (SELECT count(*) FROM tags WHERE user_id = u.id)::int AS tags,
-    (SELECT count(*) FROM day_tags WHERE user_id = u.id)::int AS day_tags,
     (SELECT count(*) FROM activity_logs WHERE user_id = u.id)::int AS logs,
     (SELECT max(created_at) FROM activity_logs WHERE user_id = u.id) AS last_activity_at,
     COALESCE((SELECT sum(image_bytes) FROM items WHERE user_id = u.id), 0)::bigint AS image_bytes,
@@ -39,8 +38,7 @@ const USAGE_SQL = `
       + COALESCE((SELECT sum(pg_column_size(w.*)) FROM wash_events w JOIN items i ON i.id = w.item_id WHERE i.user_id = u.id), 0)
       + COALESCE((SELECT sum(pg_column_size(t.*)) FROM tags t WHERE t.user_id = u.id), 0)
       + COALESCE((SELECT sum(pg_column_size(it.*)) FROM item_tags it JOIN items i ON i.id = it.item_id WHERE i.user_id = u.id), 0)
-      + COALESCE((SELECT sum(pg_column_size(d.*)) FROM day_tags d WHERE d.user_id = u.id), 0)
-      + COALESCE((SELECT sum(pg_column_size(dd.*)) FROM day_tag_dates dd JOIN day_tags d ON d.id = dd.tag_id WHERE d.user_id = u.id), 0))::bigint AS other_bytes
+      + COALESCE((SELECT sum(pg_column_size(td.*)) FROM tag_dates td JOIN tags t ON t.id = td.tag_id WHERE t.user_id = u.id), 0))::bigint AS other_bytes
   FROM users u`;
 
 interface UsageRow {
@@ -57,7 +55,6 @@ interface UsageRow {
   outfits: number;
   wash_events: number;
   tags: number;
-  day_tags: number;
   logs: number;
   last_activity_at: Date | null;
   image_bytes: string;
@@ -88,7 +85,7 @@ function toAdminUser(r: UsageRow) {
     createdAt: r.created_at.toISOString(),
     lastLoginAt: r.last_login_at?.toISOString() ?? null,
     lastActivityAt: r.last_activity_at?.toISOString() ?? null,
-    counts: { items: r.items, rules: r.rules, outfits: r.outfits, washEvents: r.wash_events, tags: r.tags, dayTags: r.day_tags, logs: r.logs },
+    counts: { items: r.items, rules: r.rules, outfits: r.outfits, washEvents: r.wash_events, tags: r.tags, logs: r.logs },
     bytes: { ...bytes, database, total: database + bytes.images + bytes.logs },
   };
 }

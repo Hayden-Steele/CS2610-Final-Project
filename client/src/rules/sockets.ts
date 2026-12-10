@@ -5,6 +5,8 @@ export const SOCKET_COLORS: Record<SocketType, string> = {
   item: '#fbbf24',
   number: '#a1a1aa',
   boolean: '#f472b6',
+  tags: '#a78bfa',
+  color: '#c7c729',
   any: '#e7e5e4',
 };
 
@@ -13,6 +15,8 @@ export const SOCKET_LABELS: Record<SocketType, string> = {
   item: 'One item',
   number: 'Number',
   boolean: 'True / false',
+  tags: 'Tags',
+  color: 'Color',
   any: 'Anything',
 };
 
@@ -20,11 +24,12 @@ export const SOCKET_LABELS: Record<SocketType, string> = {
 export const CATEGORY_STYLES: Record<NodeCategory, { label: string; color: string }> = {
   input: { label: 'Input', color: '#83314a' },
   list: { label: 'List', color: '#246283' },
+  color: { label: 'Color', color: '#6c6c2d' },
   logic: { label: 'Logic', color: '#3b5959' },
   output: { label: 'Output', color: '#4d0017' },
 };
 
-export const CATEGORIES: NodeCategory[] = ['input', 'list', 'logic', 'output'];
+export const CATEGORIES: NodeCategory[] = ['input', 'list', 'color', 'logic', 'output'];
 
 export function socketsCompatible(from: SocketType, to: SocketType) {
   return from === to || from === 'any' || to === 'any';

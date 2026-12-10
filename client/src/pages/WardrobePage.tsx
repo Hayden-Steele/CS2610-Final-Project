@@ -3,6 +3,7 @@ import { api, errorMessage } from '../api/client';
 import { ITEM_TYPE_LABELS, ITEM_TYPES, type Item, type ItemType, type Tag } from '../api/types';
 import { useApi } from '../api/useApi';
 import ItemThumb from '../components/ItemThumb';
+import NumberInput from '../components/NumberInput';
 import { ColorPicker, TAG_COLORS, TagChip, TagEditor } from '../components/Tags';
 import { Alert, EmptyState, Modal, PageHeader, Spinner, WarmthDots } from '../components/ui';
 
@@ -111,7 +112,7 @@ export default function WardrobePage() {
       )}
 
       {managingTags && (
-        <Modal title="Clothing tags" onClose={() => setManagingTags(false)}>
+        <Modal title="Tags" onClose={() => setManagingTags(false)}>
           <TagEditor
             endpoint="/tags"
             tags={tags}
@@ -265,11 +266,11 @@ function ItemForm({
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="label" htmlFor="limit">Wears between washes</label>
-            <input id="limit" type="number" min={1} max={100} required className="input" value={wearLimit} onChange={(e) => setWearLimit(Number(e.target.value))} />
+            <NumberInput id="limit" min={1} max={100} required className="input" value={wearLimit} onChange={setWearLimit} />
           </div>
           <div>
             <label className="label" htmlFor="count">Worn since last wash</label>
-            <input id="count" type="number" min={0} max={1000} required className="input" value={wearCount} onChange={(e) => setWearCount(Number(e.target.value))} />
+            <NumberInput id="count" min={0} max={1000} required className="input" value={wearCount} onChange={setWearCount} />
           </div>
         </div>
         <div>

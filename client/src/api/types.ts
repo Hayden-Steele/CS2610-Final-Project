@@ -1,8 +1,9 @@
-export const ITEM_TYPES = ['shirt', 'pants', 'jacket', 'coat'] as const;
+export const ITEM_TYPES = ['shirt', 'hoodie', 'pants', 'jacket', 'coat'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 export const ITEM_TYPE_LABELS: Record<ItemType, string> = {
   shirt: 'Shirt',
+  hoodie: 'Hoodie',
   pants: 'Pants',
   jacket: 'Jacket',
   coat: 'Coat',
@@ -29,7 +30,7 @@ export interface AdminUser {
   createdAt: string;
   lastLoginAt: string | null;
   lastActivityAt: string | null;
-  counts: { items: number; rules: number; outfits: number; washEvents: number; tags: number; dayTags: number; logs: number };
+  counts: { items: number; rules: number; outfits: number; washEvents: number; tags: number; logs: number };
   bytes: { images: number; items: number; rules: number; outfits: number; other: number; logs: number; database: number; total: number };
 }
 
@@ -72,30 +73,25 @@ export interface Item {
   tagIds: number[];
 }
 
+/** A tag can label clothing items and/or mark days (repeating weekdays + per-date exceptions). */
 export interface Tag {
   id: number;
   name: string;
   color: string;
+  /** Weekdays the tag repeats on, 0 = Sunday. */
+  weekdays: number[];
   itemCount: number;
 }
 
-export interface DayTag {
-  id: number;
-  name: string;
-  color: string;
-  /** 0 = Sunday */
-  weekdays: number[];
-}
-
-export interface DayTagOverride {
+export interface TagDateOverride {
   tagId: number;
   date: string;
   applied: boolean;
 }
 
-export interface DayTagCalendar {
+export interface TagCalendar {
   days: Record<string, number[]>;
-  overrides: DayTagOverride[];
+  overrides: TagDateOverride[];
 }
 
 export interface OutfitItem extends Item {
@@ -160,18 +156,20 @@ export interface WashEvent {
 
 // ----- Rules -----
 
-export type SocketType = 'items' | 'item' | 'number' | 'boolean' | 'any';
+export type SocketType = 'items' | 'item' | 'number' | 'boolean' | 'tags' | 'color' | 'any';
 
 export interface SocketDef {
   id: string;
   label: string;
   type: SocketType;
+  /** Per-item input, evaluated once per list item (drawn as a diamond). */
+  field?: boolean;
 }
 
 export interface FieldDef {
   id: string;
   label: string;
-  kind: 'select' | 'number' | 'itemTag' | 'dayTag';
+  kind: 'select' | 'number' | 'tag' | 'color';
   default: string | number;
   options?: Array<{ value: string; label: string }>;
   min?: number;
@@ -180,7 +178,7 @@ export interface FieldDef {
   socket?: string;
 }
 
-export type NodeCategory = 'input' | 'list' | 'logic' | 'output';
+export type NodeCategory = 'input' | 'list' | 'color' | 'logic' | 'output';
 
 export interface NodeTypeDef {
   type: string;

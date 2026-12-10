@@ -99,3 +99,32 @@ describe('predictDays', () => {
     expect(plans[1]!.slots.length).toBe(2);
   });
 });
+
+describe('hoodies', () => {
+  const tee = item({ id: 40, type: 'shirt' });
+  const hoodie = item({ id: 41, type: 'hoodie', warmth: 4 });
+  const jeans = item({ id: 42, type: 'pants' });
+
+  it('are their own slot, filled only by rules', () => {
+    const none = planDay({ date: '2026-12-09', weather: null, items: [tee, hoodie, jeans], rules: [], rng: mulberry32(1) });
+    expect(none.slots.map((s) => s.slot)).toEqual(['shirt', 'pants']);
+
+    const hoodieRule = {
+      id: 1,
+      name: 'Hoodie',
+      graph: {
+        nodes: [
+          { id: 's', type: 'clothingSearch', position: { x: 0, y: 0 }, data: { itemType: 'hoodie' } },
+          { id: 'p', type: 'pickRandom', position: { x: 0, y: 0 }, data: {} },
+          { id: 'w', type: 'wearThis', position: { x: 0, y: 0 }, data: {} },
+        ],
+        edges: [
+          { id: '1', source: 's', sourceHandle: 'items', target: 'p', targetHandle: 'items' },
+          { id: '2', source: 'p', sourceHandle: 'item', target: 'w', targetHandle: 'item' },
+        ],
+      },
+    };
+    const plan = planDay({ date: '2026-12-09', weather: null, items: [tee, hoodie, jeans], rules: [hoodieRule], rng: mulberry32(1) });
+    expect(plan.slots.map((s) => [s.slot, s.item.id])).toEqual([['shirt', tee.id], ['hoodie', hoodie.id], ['pants', jeans.id]]);
+  });
+});

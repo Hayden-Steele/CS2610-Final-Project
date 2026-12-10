@@ -9,7 +9,7 @@ services:
     volumes:
       - ./server:/app
       - /app/node_modules
-      - uploads:/app/uploads
+      - ${DATA_DIR:-./data}/uploads:/app/uploads
     ports:
       - "${API_PORT:-3000}:3000"
 

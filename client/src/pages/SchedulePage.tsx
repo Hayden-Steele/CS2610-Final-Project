@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorMessage } from '../api/client';
-import type { DayTag, DayTagCalendar, DayTagOverride } from '../api/types';
+import type { Tag, TagCalendar, TagDateOverride } from '../api/types';
 import { useApi } from '../api/useApi';
 import { MonthNav, startOfMonth } from '../components/MonthNav';
 import { TagChip, TagEditor } from '../components/Tags';
@@ -10,12 +10,12 @@ import { WEEKDAY_SHORT, monthGrid, parseDate, toDateString } from '../lib';
 type DateState = 'on' | 'off' | 'default';
 
 export default function SchedulePage() {
-  const tagsApi = useApi<{ dayTags: DayTag[] }>('/day-tags');
-  const tags = useMemo(() => tagsApi.data?.dayTags ?? [], [tagsApi.data]);
+  const tagsApi = useApi<{ tags: Tag[] }>('/tags');
+  const tags = useMemo(() => tagsApi.data?.tags ?? [], [tagsApi.data]);
   const [month, setMonth] = useState(startOfMonth);
   const grid = useMemo(() => monthGrid(month), [month]);
-  const calApi = useApi<DayTagCalendar>(`/day-tags/calendar?from=${grid[0]}&to=${grid[41]}`);
-  const [overrides, setOverrides] = useState<DayTagOverride[]>([]);
+  const calApi = useApi<TagCalendar>(`/tags/calendar?from=${grid[0]}&to=${grid[41]}`);
+  const [overrides, setOverrides] = useState<TagDateOverride[]>([]);
   const [brush, setBrush] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const painting = useRef<{ add: boolean } | null>(null);
@@ -27,17 +27,17 @@ export default function SchedulePage() {
   }, [tags, brush]);
 
   const overrideFor = (tagId: number, date: string) => overrides.find((o) => o.tagId === tagId && o.date === date);
-  const isOn = (tag: DayTag, date: string) => overrideFor(tag.id, date)?.applied ?? tag.weekdays.includes(parseDate(date).getDay());
+  const isOn = (tag: Tag, date: string) => overrideFor(tag.id, date)?.applied ?? tag.weekdays.includes(parseDate(date).getDay());
 
   const reloadAll = () => {
     void tagsApi.reload();
     void calApi.reload();
   };
 
-  const setWeekdays = async (tag: DayTag, weekdays: number[]) => {
+  const setWeekdays = async (tag: Tag, weekdays: number[]) => {
     setError(null);
     try {
-      await api(`/day-tags/${tag.id}`, { method: 'PUT', body: { weekdays } });
+      await api(`/tags/${tag.id}`, { method: 'PUT', body: { weekdays } });
       reloadAll();
     } catch (err) {
       setError(errorMessage(err));
@@ -55,7 +55,7 @@ export default function SchedulePage() {
       ...(state === 'default' ? [] : [{ tagId: tag.id, date, applied: state === 'on' }]),
     ]);
     try {
-      await api(`/day-tags/${tag.id}/dates/${date}`, { method: 'PUT', body: { state } });
+      await api(`/tags/${tag.id}/dates/${date}`, { method: 'PUT', body: { state } });
     } catch (err) {
       setError(errorMessage(err));
       void calApi.reload();
@@ -77,12 +77,12 @@ export default function SchedulePage() {
 
       <div className="grid gap-6 xl:grid-cols-[22rem_1fr]">
         <section className="card h-fit p-4">
-          <h2 className="mb-2 font-semibold">Day tags</h2>
+          <h2 className="mb-2 font-semibold">Tags</h2>
           {tagsApi.loading && !tagsApi.data ? (
             <Spinner />
           ) : (
             <TagEditor
-              endpoint="/day-tags"
+              endpoint="/tags"
               tags={tags}
               onChange={reloadAll}
               extra={(tag) => (

@@ -1,6 +1,6 @@
 import { query, withTransaction, type Queryable } from '../db/pool.js';
 import { addDays, todayIn } from '../lib/dates.js';
-import type { RuleGraph } from '../rules/types.js';
+import { ITEM_TYPES, type RuleGraph } from '../rules/types.js';
 import { dayTagsForRange } from './dayTags.js';
 import { ITEM_COLUMNS, listItems, toEngineItem, toItemDto, type ItemRow } from './items.js';
 import { dayRng, planDay, predictDays, type DayPlan, type FixedDay, type PlannerRule } from './planner.js';
@@ -40,7 +40,7 @@ export async function getSavedOutfits(userId: number, from: string, to: string) 
       WHERE oi.outfit_id = ANY($1)`,
     [outfits.map((o) => o.id)],
   );
-  const order = ['shirt', 'pants', 'jacket', 'coat'];
+  const order: readonly string[] = ITEM_TYPES;
   return outfits.map((o) => ({
     id: o.id,
     date: o.date,

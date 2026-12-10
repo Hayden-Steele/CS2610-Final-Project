@@ -1,6 +1,6 @@
 import type { Item } from '../api/types';
 
-const ICONS: Record<Item['type'], string> = { shirt: '👕', pants: '👖', jacket: '🧥', coat: '🧥' };
+const ICONS: Record<Item['type'], string> = { shirt: '👕', hoodie: '🧶', pants: '👖', jacket: '🧥', coat: '🧥' };
 
 /** Photo of an item, or a color swatch with an icon if there's no photo. */
 export default function ItemThumb({ item, size = 'md' }: { item: Pick<Item, 'imageUrl' | 'color' | 'type' | 'name'>; size?: 'sm' | 'md' | 'lg' }) {

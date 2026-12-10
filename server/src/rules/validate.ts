@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HEX_RE } from './colors.js';
 import { NODE_TYPE_MAP, socketsCompatible } from './nodeTypes.js';
 import type { RuleGraph } from './types.js';
 
@@ -31,8 +32,7 @@ export const graphSchema = z.object({
 
 /** Returns a list of human-readable problems; an empty list means the graph is valid. */
 export interface UserTags {
-  itemTags: Set<number>;
-  dayTags: Set<number>;
+  tagIds: Set<number>;
 }
 
 /**
@@ -42,6 +42,7 @@ export interface UserTags {
 export function validateGraph(graph: RuleGraph, tags?: UserTags): string[] {
   const errors: string[] = [];
   const nodes = new Map<string, RuleGraph['nodes'][number]>();
+  const wired = new Set(graph.edges.map((e) => `${e.target}:${e.targetHandle}`));
 
   for (const node of graph.nodes) {
     if (nodes.has(node.id)) errors.push(`Duplicate node id "${node.id}".`);
@@ -53,15 +54,17 @@ export function validateGraph(graph: RuleGraph, tags?: UserTags): string[] {
     }
     for (const field of def.fields) {
       const value = node.data[field.id];
-      if (value === undefined && field.kind !== 'itemTag' && field.kind !== 'dayTag') continue;
+      // A field that is a fallback for a wired socket isn't used.
+      if (field.socket && wired.has(`${node.id}:${field.socket}`)) continue;
+      if (value === undefined && field.kind !== 'tag') continue;
       if (field.kind === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) {
         errors.push(`${def.label}: "${field.label}" must be a number.`);
       }
-      if (field.kind === 'itemTag' || field.kind === 'dayTag') {
-        const known = field.kind === 'itemTag' ? tags?.itemTags : tags?.dayTags;
-        if (typeof value !== 'number' || (known && !known.has(value))) {
-          errors.push(`${def.label}: choose a ${field.kind === 'itemTag' ? 'clothing' : 'day'} tag.`);
-        }
+      if (field.kind === 'color' && (typeof value !== 'string' || !HEX_RE.test(value))) {
+        errors.push(`${def.label}: "${field.label}" must be a color like #3366ff.`);
+      }
+      if (field.kind === 'tag' && (typeof value !== 'number' || (tags && !tags.tagIds.has(value)))) {
+        errors.push(`${def.label}: choose a tag.`);
       }
       if (field.kind === 'select' && !field.options?.some((o) => o.value === value)) {
         errors.push(`${def.label}: "${field.label}" has an invalid choice.`);
@@ -101,6 +104,13 @@ export function validateGraph(graph: RuleGraph, tags?: UserTags): string[] {
     errors.push('The rule has a loop: a node eventually feeds back into itself.');
   }
 
+  // Current Item only has a value inside a per-item (diamond) input.
+  for (const node of graph.nodes.filter((n) => n.type === 'currentItem')) {
+    if (!reachesFieldInput(node.id, graph, nodes)) {
+      errors.push('"Current Item" must be wired (through other nodes) into the Key of Sort by Value or the Condition of Filter by Condition.');
+    }
+  }
+
   const outputs = graph.nodes.filter((n) => n.type === 'wearThis');
   if (outputs.length === 0) errors.push('Add at least one "Wear This" node so the rule can pick clothes.');
   for (const node of outputs) {
@@ -124,4 +134,23 @@ function hasCycle(ids: string[], adjacency: Map<string, string[]>): boolean {
     return false;
   };
   return ids.some((id) => color.get(id) === WHITE && visit(id));
+}
+
+/** True if a path of wires from `start` ends in a per-item (field) input. */
+function reachesFieldInput(start: string, graph: RuleGraph, nodes: Map<string, RuleGraph['nodes'][number]>): boolean {
+  const seen = new Set<string>();
+  const stack = [start];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const e of graph.edges) {
+      if (e.source !== id) continue;
+      const target = nodes.get(e.target);
+      const socket = target && NODE_TYPE_MAP.get(target.type)?.inputs.find((s) => s.id === e.targetHandle);
+      if (socket?.field) return true;
+      stack.push(e.target);
+    }
+  }
+  return false;
 }

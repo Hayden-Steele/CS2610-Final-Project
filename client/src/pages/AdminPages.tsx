@@ -135,8 +135,7 @@ export function AdminUserPage() {
     ['Rules', u.counts.rules, u.bytes.rules],
     ['Outfits', u.counts.outfits, u.bytes.outfits],
     ['Wash events', u.counts.washEvents, null],
-    ['Clothing tags', u.counts.tags, null],
-    ['Day tags', u.counts.dayTags, null],
+    ['Tags', u.counts.tags, null],
     ['Profile, washes, tags', 0, u.bytes.other],
     ['Activity logs', u.counts.logs, u.bytes.logs],
   ];

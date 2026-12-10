@@ -1,5 +1,10 @@
 # Production-style stack: Postgres, the Express API, and the built React app behind nginx.
 #   docker compose up --build        ->  http://localhost:8080
+#
+# Data lives in plain folders on your machine (not Docker volumes), so it survives
+# rebuilds and `docker compose down -v`:
+#   ${DATA_DIR:-./data}/postgres   database files
+#   ${DATA_DIR:-./data}/uploads    clothing photos
 services:
   db:
     image: postgres:17-alpine
@@ -9,7 +14,7 @@ services:
       POSTGRES_PASSWORD: outfit
       POSTGRES_DB: outfit
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - ${DATA_DIR:-./data}/postgres:/var/lib/postgresql/data
     ports:
       - "${DB_PORT:-5432}:5432"
     healthcheck:
@@ -31,7 +36,7 @@ services:
       MIGRATE_ON_START: "true"
       LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-90}
     volumes:
-      - uploads:/app/uploads
+      - ${DATA_DIR:-./data}/uploads:/app/uploads
     # No host port: the API is only reachable through nginx (/api on the client port),
     # so client IPs in the activity log come from nginx and can't be forged.
     depends_on:
@@ -47,7 +52,3 @@ services:
       - "${CLIENT_PORT:-8080}:80"
     depends_on:
       - server
-
-volumes:
-  pgdata:
-  uploads:

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { DayTag, NodeTypeDef, Tag } from '../api/types';
+import type { NodeTypeDef, Tag } from '../api/types';
 
 export interface EditorContextValue {
   defs: Map<string, NodeTypeDef>;
@@ -7,8 +7,7 @@ export interface EditorContextValue {
   connectedInputs: Set<string>;
   /** "Wear This" node id -> item name, from the last test run. */
   testHits: Map<string, string>;
-  itemTags: Tag[];
-  dayTags: DayTag[];
+  tags: Tag[];
   /** While a wire is pulled off an input, the output it is still attached to. */
   detachFrom: { nodeId: string; handleId: string } | null;
 }
@@ -17,8 +16,7 @@ export const EditorContext = createContext<EditorContextValue>({
   defs: new Map(),
   connectedInputs: new Set(),
   testHits: new Map(),
-  itemTags: [],
-  dayTags: [],
+  tags: [],
   detachFrom: null,
 });
 

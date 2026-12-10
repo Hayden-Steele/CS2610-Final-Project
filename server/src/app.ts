@@ -11,7 +11,7 @@ import { laundryRouter } from './routes/laundry.js';
 import { outfitsRouter } from './routes/outfits.js';
 import { rulesRouter } from './routes/rules.js';
 import { settingsRouter } from './routes/settings.js';
-import { dayTagsRouter, tagsRouter } from './routes/tags.js';
+import { tagsRouter } from './routes/tags.js';
 import { weatherRouter } from './routes/weather.js';
 
 export function createApp() {
@@ -36,7 +36,6 @@ export function createApp() {
   app.use('/api/weather', requireAuth, weatherRouter);
   app.use('/api/settings', requireAuth, settingsRouter);
   app.use('/api/tags', requireAuth, tagsRouter);
-  app.use('/api/day-tags', requireAuth, dayTagsRouter);
   app.use('/api/admin', requireAuth, requireAdmin, adminRouter);
   app.use('/api', notFoundHandler);
 

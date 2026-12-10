@@ -118,14 +118,19 @@ rulesRouter.post('/test', async (req, res) => {
   const clean = items.filter(isClean);
   const dayTagIds = body.dayTagIds ?? (await dayTagsForRange(ctx.user.id, date, date)).get(date) ?? [];
 
-  // Same seed for both runs so "this rule picks" agrees with the full outfit.
-  const seed = Math.random();
-  const picks = evaluateGraph(graph, { date, weather, items: clean, dayTagIds, rng: seededRng('test', seed) });
-
   // Run every enabled rule, using this unsaved graph in place of its saved copy.
   const rules = (await loadRules(ctx.user.id)).filter((r) => r.id !== body.ruleId);
   const thisRule = { id: body.ruleId ?? 0, name: 'This rule', graph };
   const ruleList = body.ruleId ? await withPriority(ctx.user.id, body.ruleId, rules, thisRule) : [thisRule, ...rules];
+
+  // "This rule" sees what higher-priority rules selected, and draws the same random
+  // numbers they leave it, so its result matches its part of the full outfit.
+  const seed = Math.random();
+  const rng = seededRng('test', seed);
+  const before = planDay({ date, weather, items, rules: ruleList.slice(0, ruleList.indexOf(thisRule)), dayTagIds, rng, fillRequired: false });
+  const selected = Object.fromEntries(before.slots.map((s) => [s.slot, s.item]));
+  const picks = evaluateGraph(graph, { date, weather, items: clean, dayTagIds, rng, selected });
+
   const plan = planDay({ date, weather, items, rules: ruleList, dayTagIds, rng: seededRng('test', seed) });
 
   audit(req, 'rule.test', {

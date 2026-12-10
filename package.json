@@ -7,6 +7,7 @@
     "postinstall": "npm --prefix server install && npm --prefix client install",
     "migrate": "npm --prefix server run migrate",
     "db:reset": "npm --prefix server run reset",
+    "db:backup": "mkdir -p data/backups && docker compose exec -T db pg_dump -U outfit -d outfit -Fc > data/backups/outfit-$(date +%Y%m%d-%H%M%S).dump && ls -lh data/backups | tail -1",
     "server-dev": "npm --prefix server run dev",
     "client-dev": "npm --prefix client run dev",
     "test": "npm --prefix server test",

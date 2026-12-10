@@ -32,6 +32,8 @@ export function planDay(opts: {
   rules: PlannerRule[];
   dayTagIds?: number[];
   rng: Rng;
+  /** Fill empty shirt/pants slots randomly after the rules run (default true). */
+  fillRequired?: boolean;
 }): DayPlan {
   const { date, weather, rules, rng } = opts;
   const dayTagIds = opts.dayTagIds ?? [];
@@ -42,7 +44,7 @@ export function planDay(opts: {
   // Rules run in priority order; the first to fill a slot wins.
   for (const rule of rules) {
     try {
-      const picks = evaluateGraph(rule.graph, { date, weather, items: clean, dayTagIds, rng });
+      const picks = evaluateGraph(rule.graph, { date, weather, items: clean, dayTagIds, rng, selected: selectedSoFar(filled) });
       for (const { item } of picks) {
         if (!filled.has(item.type) && isClean(item)) {
           filled.set(item.type, { slot: item.type, item, reason: `Rule: ${rule.name}` });
@@ -53,7 +55,7 @@ export function planDay(opts: {
     }
   }
 
-  for (const slot of REQUIRED_SLOTS) {
+  for (const slot of opts.fillRequired === false ? [] : REQUIRED_SLOTS) {
     if (filled.has(slot)) continue;
     const item = pickRandom(clean.filter((i) => i.type === slot), rng);
     if (item) filled.set(slot, { slot, item, reason: 'Random clean item' });
@@ -62,6 +64,11 @@ export function planDay(opts: {
 
   const slots = ITEM_TYPES.flatMap((t) => (filled.has(t) ? [filled.get(t)!] : []));
   return { date, weather, slots, warnings };
+}
+
+/** The outfit so far, as Selected Items sees it. */
+function selectedSoFar(filled: Map<ItemType, PlannedSlot>): Partial<Record<ItemType, EngineItem>> {
+  return Object.fromEntries([...filled].map(([slot, s]) => [slot, s.item]));
 }
 
 /** Deterministic RNG for a user's day so the dashboard and calendar agree. */

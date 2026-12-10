@@ -101,3 +101,48 @@ describe('evaluateGraph', () => {
     expect(() => evaluateGraph(g, { date: '2026-12-09', weather: null, items, dayTagIds: [], rng })).toThrow(/loop/);
   });
 });
+
+describe('Merge Lists', () => {
+  const hoodie = item({ id: 60, type: 'hoodie', warmth: 3 });
+  const jacket = item({ id: 61, type: 'jacket', warmth: 4 });
+  const coat = item({ id: 62, type: 'coat', warmth: 5 });
+  const all = [hoodie, jacket, coat];
+  const ctx = { date: '2026-12-09', weather: null, items: all, dayTagIds: [], rng: mulberry32(3) };
+
+  /** Ids in a list, read back via Pick Index. */
+  const idsOf = (nodes: ReturnType<typeof node>[], edges: ReturnType<typeof edge>[], listNode: string) =>
+    all.flatMap((_, i) => {
+      const g = graph([...nodes, node('p', 'pickIndex', { index: i }), node('w', 'wearThis')], [...edges, edge(listNode, 'items', 'p', 'items'), edge('p', 'item', 'w', 'item')]);
+      return evaluateGraph(g, ctx).map((p) => p.item.id);
+    });
+
+  it('combines two lists, A first, without duplicates', () => {
+    const nodes = [node('h', 'clothingSearch', { itemType: 'hoodie' }), node('j', 'clothingSearch', { itemType: 'jacket' }), node('m', 'merge')];
+    const edges = [edge('h', 'items', 'm', 'a'), edge('j', 'items', 'm', 'b')];
+    expect(idsOf(nodes, edges, 'm')).toEqual([hoodie.id, jacket.id]);
+
+    // Merging a list with itself doesn't duplicate.
+    expect(idsOf([node('h', 'clothingSearch', { itemType: 'hoodie' }), node('m', 'merge')], [edge('h', 'items', 'm', 'a'), edge('h', 'items', 'm', 'b')], 'm')).toEqual([hoodie.id]);
+  });
+
+  it('chains for more lists and works with one input unwired', () => {
+    const nodes = [
+      node('h', 'clothingSearch', { itemType: 'hoodie' }),
+      node('j', 'clothingSearch', { itemType: 'jacket' }),
+      node('c', 'clothingSearch', { itemType: 'coat' }),
+      node('m1', 'merge'),
+      node('m2', 'merge'),
+    ];
+    const edges = [edge('h', 'items', 'm1', 'a'), edge('j', 'items', 'm1', 'b'), edge('m1', 'items', 'm2', 'a'), edge('c', 'items', 'm2', 'b')];
+    expect(idsOf(nodes, edges, 'm2')).toEqual([hoodie.id, jacket.id, coat.id]);
+    expect(idsOf([node('c', 'clothingSearch', { itemType: 'coat' }), node('m', 'merge')], [edge('c', 'items', 'm', 'b')], 'm')).toEqual([coat.id]);
+  });
+
+  it('a pick from the merged list fills that item’s own slot', () => {
+    const g = graph(
+      [node('h', 'clothingSearch', { itemType: 'hoodie' }), node('j', 'clothingSearch', { itemType: 'jacket' }), node('m', 'merge'), node('s', 'sort', { property: 'warmth', direction: 'desc' }), node('p', 'pickIndex', { index: 0 }), node('w', 'wearThis')],
+      [edge('h', 'items', 'm', 'a'), edge('j', 'items', 'm', 'b'), edge('m', 'items', 's', 'items'), edge('s', 'items', 'p', 'items'), edge('p', 'item', 'w', 'item')],
+    );
+    expect(evaluateGraph(g, ctx).map((p) => [p.item.id, p.item.type])).toEqual([[jacket.id, 'jacket']]);
+  });
+});

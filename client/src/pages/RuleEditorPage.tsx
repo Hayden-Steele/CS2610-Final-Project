@@ -20,8 +20,9 @@ import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, errorMessage } from '../api/client';
-import type { DayTag, NodeTypeDef, Rule, RuleGraph, RuleTestResponse, Tag } from '../api/types';
+import type { NodeTypeDef, Rule, RuleGraph, RuleTestResponse, Tag } from '../api/types';
 import ItemThumb from '../components/ItemThumb';
+import NumberInput from '../components/NumberInput';
 import { Alert, Spinner } from '../components/ui';
 import ConnectionLine from '../rules/ConnectionLine';
 import { EditorContext } from '../rules/EditorContext';
@@ -43,8 +44,7 @@ import {
 interface EditorData {
   defs: NodeTypeDef[];
   rule: Rule;
-  itemTags: Tag[];
-  dayTags: DayTag[];
+  tags: Tag[];
 }
 
 export default function RuleEditorPage() {
@@ -57,9 +57,8 @@ export default function RuleEditorPage() {
       api<{ nodeTypes: NodeTypeDef[] }>('/rules/node-types'),
       api<{ rule: Rule }>(`/rules/${id}`),
       api<{ tags: Tag[] }>('/tags'),
-      api<{ dayTags: DayTag[] }>('/day-tags'),
     ])
-      .then(([t, r, it, dt]) => setData({ defs: t.nodeTypes, rule: r.rule, itemTags: it.tags, dayTags: dt.dayTags }))
+      .then(([t, r, tg]) => setData({ defs: t.nodeTypes, rule: r.rule, tags: tg.tags }))
       .catch((err) => setError(errorMessage(err)));
   }, [id]);
 
@@ -137,7 +136,7 @@ interface SearchState {
 
 // ---------- editor ----------
 
-function Editor({ defs, rule: initial, itemTags, dayTags }: EditorData) {
+function Editor({ defs, rule: initial, tags }: EditorData) {
   const defMap = useMemo(() => new Map(defs.map((d) => [d.type, d])), [defs]);
   const nodeTypes = useMemo(() => Object.fromEntries(defs.map((d) => [d.type, RuleNode])), [defs]);
   const start = useMemo(() => toFlow(initial.graph, defMap), [initial, defMap]);
@@ -171,8 +170,8 @@ function Editor({ defs, rule: initial, itemTags, dayTags }: EditorData) {
 
   const connectedInputs = useMemo(() => new Set(edges.map((e) => `${e.target}:${parseHandle(e.targetHandle)?.id}`)), [edges]);
   const ctx = useMemo(
-    () => ({ defs: defMap, connectedInputs, testHits, itemTags, dayTags, detachFrom }),
-    [defMap, connectedInputs, testHits, itemTags, dayTags, detachFrom],
+    () => ({ defs: defMap, connectedInputs, testHits, tags, detachFrom }),
+    [defMap, connectedInputs, testHits, tags, detachFrom],
   );
   const nodeType = useCallback((nodeId: string) => nodes.find((n) => n.id === nodeId)?.type, [nodes]);
 
@@ -477,7 +476,7 @@ function Editor({ defs, rule: initial, itemTags, dayTags }: EditorData) {
               <NodeSearch x={search.x} y={search.y} defs={searchDefs} onPick={pickFromSearch} onClose={() => setSearch(null)} />
             )}
           </div>
-          {showTest && <TestPanel ruleId={initial.id} graph={graph} dayTags={dayTags} onHits={setTestHits} />}
+          {showTest && <TestPanel ruleId={initial.id} graph={graph} tags={tags} onHits={setTestHits} />}
         </div>
       </div>
     </EditorContext.Provider>
@@ -542,13 +541,17 @@ function Legend() {
           {SOCKET_LABELS[t]}
         </div>
       ))}
+      <div className="mt-1 flex items-center gap-2 border-t border-white/10 pt-1">
+        <span className="h-2.5 w-2.5 rotate-45 bg-stone-300" />
+        Per item
+      </div>
     </div>
   );
 }
 
 const darkInput = 'w-full rounded border border-edge bg-canvas px-2 py-1 text-stone-100 outline-none focus:border-accent';
 
-function TestPanel({ ruleId, graph, dayTags, onHits }: { ruleId: number; graph: RuleGraph; dayTags: DayTag[]; onHits: (hits: Map<string, string>) => void }) {
+function TestPanel({ ruleId, graph, tags, onHits }: { ruleId: number; graph: RuleGraph; tags: Tag[]; onHits: (hits: Map<string, string>) => void }) {
   const [high, setHigh] = useState(45);
   const [low, setLow] = useState(30);
   const [precip, setPrecip] = useState(20);
@@ -582,7 +585,7 @@ function TestPanel({ ruleId, graph, dayTags, onHits }: { ruleId: number; graph: 
   const num = (label: string, value: number, set: (n: number) => void, min: number, max: number) => (
     <label className="block">
       <span className="text-[11px] text-stone-400">{label}</span>
-      <input type="number" className={darkInput} value={value} min={min} max={max} onChange={(e) => set(Number(e.target.value))} />
+      <NumberInput className={darkInput} value={value} min={min} max={max} onChange={set} />
     </label>
   );
 
@@ -598,11 +601,11 @@ function TestPanel({ ruleId, graph, dayTags, onHits }: { ruleId: number; graph: 
           <input type="date" className={`${darkInput} px-1 [color-scheme:dark]`} value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
-      {dayTags.length > 0 && (
+      {tags.length > 0 && (
         <div>
           <span className="text-[11px] text-stone-400">Day tags</span>
           <div className="mt-1 flex flex-wrap gap-1.5">
-            {dayTags.map((t) => {
+            {tags.map((t) => {
               const on = tagIds.has(t.id);
               return (
                 <button
