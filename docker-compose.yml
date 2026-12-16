@@ -10,16 +10,26 @@
 # rebuilds and `docker compose down -v`:
 #   ./data/postgres   database files
 #   ./data/uploads    clothing photos
+#
+# Networks: the database sits only on `backend`, which is internal (no route out of
+# the compose network, including to the host). The API joins `backend` to reach the
+# database and `default` for outbound calls to the weather/geocoding APIs.
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: outfit
-      POSTGRES_PASSWORD: outfit
+      # Only applied when ./data/postgres is first created. For an existing database,
+      # change it with ALTER USER first (see .env.example).
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-outfit}
       POSTGRES_DB: outfit
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - backend
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U outfit -d outfit"]
       interval: 5s
@@ -33,7 +43,7 @@ services:
     restart: unless-stopped
     environment:
       PORT: 3000
-      DATABASE_URL: postgres://outfit:outfit@db:5432/outfit
+      DATABASE_URL: postgres://outfit:${POSTGRES_PASSWORD:-outfit}@db:5432/outfit
       # Required: the server refuses to start in production without it (see .env.example).
       JWT_SECRET: ${JWT_SECRET:-}
       UPLOAD_DIR: /app/uploads
@@ -41,6 +51,23 @@ services:
       LOG_RETENTION_DAYS: 90
     volumes:
       - ./data/uploads:/app/uploads
+    networks:
+      - backend
+      - default
+    # Least privilege: read-only root filesystem (uploads go to the mounted folder),
+    # no capabilities beyond what the entrypoint needs to chown uploads and drop to
+    # the node user, and no privilege escalation after that.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       db:
         condition: service_healthy
@@ -52,5 +79,11 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:80"
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       - server
+
+networks:
+  backend:
+    internal: true
