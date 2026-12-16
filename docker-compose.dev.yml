@@ -1,17 +1,23 @@
 # Development overrides: hot reload for both the API and the Vite dev server.
 #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build   ->  http://localhost:5173
+# Also publishes the database (5432) and API (3000) on the host for local tooling.
 services:
+  db:
+    ports:
+      - "5432:5432"
+
   server:
     build:
       target: dev
     environment:
       NODE_ENV: development
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     volumes:
       - ./server:/app
       - /app/node_modules
-      - ${DATA_DIR:-./data}/uploads:/app/uploads
+      - ./data/uploads:/app/uploads
     ports:
-      - "${API_PORT:-3000}:3000"
+      - "3000:3000"
 
   client:
     build:

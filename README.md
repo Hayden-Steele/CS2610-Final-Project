@@ -13,21 +13,31 @@ docker-compose.dev.yml   override with hot reload for server and client
 
 ## Running with Docker (recommended)
 
-Requires Docker Desktop.
+Requires Docker with Compose.
 
 ```bash
-docker compose up --build
+cp .env.example .env    # then set JWT_SECRET, e.g. to the output of `openssl rand -hex 32`
+docker compose up -d --build
 ```
 
-Open **http://localhost:8080** and register an account. Migrations run automatically when the API starts.
+Open **http://localhost:8080** (or the `PORT` you set) and register an account; the first account becomes the admin. Migrations run automatically when the API starts.
+
+`.env` holds the only two settings:
+
+| Variable | Meaning |
+|----------|---------|
+| `JWT_SECRET` | Signs login tokens. **Required**: the API refuses to start in production without a random value of 32+ characters. |
+| `PORT` | Host port the app is served on (default 8080). |
+
+Only that one port is published. Everything else stays inside the compose network:
 
 | Container | What it is | Host port |
 |-----------|-----------|-----------|
-| `db`      | PostgreSQL 17 (files in `data/postgres`) | 5432 |
-| `server`  | Express API (photos in `data/uploads`). Not published on the host: it's reached through nginx, so logged IPs can't be forged. | — |
-| `client`  | nginx serving the built SPA, proxying `/api` and `/uploads` to `server` | 8080 |
+| `db`      | PostgreSQL 17 (files in `data/postgres`) | — |
+| `server`  | Express API (photos in `data/uploads`). Reached only through nginx, so logged IPs can't be forged. | — |
+| `client`  | nginx serving the built SPA, proxying `/api` and `/uploads` to `server` | `PORT` |
 
-Change host ports with `DB_PORT` or `CLIENT_PORT`, and set `JWT_SECRET` for anything beyond local use, e.g. `JWT_SECRET=$(openssl rand -hex 32) docker compose up --build`. `LOG_RETENTION_DAYS` (default 90, 0 = forever) controls how long activity logs are kept.
+The stack serves plain HTTP; put HTTPS in front of `PORT` with your own reverse proxy.
 
 **Development with hot reload:**
 
@@ -35,7 +45,7 @@ Change host ports with `DB_PORT` or `CLIENT_PORT`, and set `JWT_SECRET` for anyt
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 ```
 
-Open **http://localhost:5173**. Source folders are mounted into the containers, so edits reload automatically. The dev setup also publishes the API on port 3000 (`API_PORT`).
+Open **http://localhost:5173**. Source folders are mounted into the containers, so edits reload automatically. The dev setup also publishes the API on port 3000 and PostgreSQL on port 5432, and uses a development `JWT_SECRET` if `.env` doesn't set one.
 
 Stop with `docker compose down`.
 
@@ -47,7 +57,7 @@ data/uploads/    clothing photos
 data/backups/    database dumps from npm run db:backup
 ```
 
-Set `DATA_DIR` to keep them somewhere else (e.g. `DATA_DIR=~/outfit-data docker compose up`). `data/` is git-ignored. To delete everything, stop the stack and remove the folder.
+`data/` is git-ignored. To delete everything, stop the stack and remove the folder.
 
 **Back up and restore:**
 

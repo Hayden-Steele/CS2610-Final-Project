@@ -13,7 +13,7 @@
     "test": "npm --prefix server test",
     "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
     "build": "npm --prefix server run build && npm --prefix client run build",
-    "db": "docker compose up -d db",
+    "db": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db",
     "docker": "docker compose up --build",
     "docker:dev": "docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build",
     "docker:reset": "docker compose exec server sh -c 'if [ -d dist ]; then node dist/db/reset-cli.js --yes; else npx tsx src/db/reset-cli.ts --yes; fi'",

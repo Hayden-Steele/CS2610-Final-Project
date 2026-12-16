@@ -1,10 +1,15 @@
-# Production-style stack: Postgres, the Express API, and the built React app behind nginx.
-#   docker compose up --build        ->  http://localhost:8080
+# Production stack: Postgres, the Express API, and the built React app behind nginx.
+#   cp .env.example .env    # set JWT_SECRET (and PORT if you don't want 8080)
+#   docker compose up -d --build
 #
-# Data lives in plain folders on your machine (not Docker volumes), so it survives
+# Only nginx is published on the host (PORT). It serves the app and proxies /api and
+# /uploads to the API; the API and database are reachable only inside the compose network.
+# TLS is expected to be terminated by something in front of this port.
+#
+# Data lives in plain folders next to this file (not Docker volumes), so it survives
 # rebuilds and `docker compose down -v`:
-#   ${DATA_DIR:-./data}/postgres   database files
-#   ${DATA_DIR:-./data}/uploads    clothing photos
+#   ./data/postgres   database files
+#   ./data/uploads    clothing photos
 services:
   db:
     image: postgres:17-alpine
@@ -14,9 +19,7 @@ services:
       POSTGRES_PASSWORD: outfit
       POSTGRES_DB: outfit
     volumes:
-      - ${DATA_DIR:-./data}/postgres:/var/lib/postgresql/data
-    ports:
-      - "${DB_PORT:-5432}:5432"
+      - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U outfit -d outfit"]
       interval: 5s
@@ -31,14 +34,13 @@ services:
     environment:
       PORT: 3000
       DATABASE_URL: postgres://outfit:outfit@db:5432/outfit
-      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      # Required: the server refuses to start in production without it (see .env.example).
+      JWT_SECRET: ${JWT_SECRET:-}
       UPLOAD_DIR: /app/uploads
       MIGRATE_ON_START: "true"
-      LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-90}
+      LOG_RETENTION_DAYS: 90
     volumes:
-      - ${DATA_DIR:-./data}/uploads:/app/uploads
-    # No host port: the API is only reachable through nginx (/api on the client port),
-    # so client IPs in the activity log come from nginx and can't be forged.
+      - ./data/uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -49,6 +51,6 @@ services:
       target: prod
     restart: unless-stopped
     ports:
-      - "${CLIENT_PORT:-8080}:80"
+      - "${PORT:-8080}:80"
     depends_on:
       - server
