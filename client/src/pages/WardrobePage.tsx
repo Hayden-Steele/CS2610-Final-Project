@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../api/client';
-import { ITEM_TYPE_LABELS, ITEM_TYPES, type Item, type ItemType, type Tag } from '../api/types';
+import { ITEM_TYPE_LABELS, ITEM_TYPES, type Item, type ItemType, type PhotoStorage, type Tag } from '../api/types';
 import { useApi } from '../api/useApi';
+import { formatBytes } from '../lib';
 import ItemThumb from '../components/ItemThumb';
 import NumberInput from '../components/NumberInput';
 import { ColorPicker, TAG_COLORS, TagChip, TagEditor } from '../components/Tags';
@@ -12,6 +13,13 @@ type Filter = 'all' | ItemType;
 export default function WardrobePage() {
   const { data, error, loading, reload } = useApi<{ items: Item[] }>('/items');
   const tagsApi = useApi<{ tags: Tag[] }>('/tags');
+  const storage = useApi<PhotoStorage>('/items/storage');
+  const reloadStorage = storage.reload;
+  // Photo use changes whenever items do.
+  useEffect(() => {
+    if (data) reloadStorage();
+  }, [data, reloadStorage]);
+  const photoLimit = storage.data?.limit ?? null;
   const tags = tagsApi.data?.tags ?? [];
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
   const [filter, setFilter] = useState<Filter>('all');
@@ -36,6 +44,13 @@ export default function WardrobePage() {
     <div>
       <PageHeader
         title="Wardrobe"
+        subtitle={
+          storage.data && photoLimit !== null ? (
+            <span className={storage.data.used >= photoLimit ? 'text-amber-400' : undefined}>
+              Photos: {formatBytes(storage.data.used)} of {formatBytes(photoLimit)} used
+            </span>
+          ) : undefined
+        }
         actions={
           <>
             <button className="btn-secondary" onClick={() => setManagingTags(true)}>Tags</button>

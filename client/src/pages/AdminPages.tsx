@@ -5,6 +5,7 @@ import type { AdminUser } from '../api/types';
 import { useApi } from '../api/useApi';
 import { useAuth } from '../auth/AuthContext';
 import LogsTable from '../components/LogsTable';
+import StorageLimitForm from '../components/StorageLimitForm';
 import { Alert, EmptyState, Modal, PageHeader, Spinner } from '../components/ui';
 import { formatBytes, formatDateTime } from '../lib';
 
@@ -16,6 +17,7 @@ export function AdminTabs() {
       <NavLink to="/admin" end className={cls}>Users</NavLink>
       <NavLink to="/admin/default-rules" className={cls}>Default rules</NavLink>
       <NavLink to="/admin/logs" className={cls}>Logs</NavLink>
+      <NavLink to="/admin/settings" className={cls}>Settings</NavLink>
     </div>
   );
 }
@@ -189,6 +191,29 @@ export function AdminUserPage() {
         </section>
       </div>
 
+      <section className="card mb-6 p-4">
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Photo storage limit</h2>
+          <span className="text-sm tabular-nums text-stone-400">
+            {formatBytes(u.bytes.images)} used{u.uploadLimit !== null && ` of ${formatBytes(u.uploadLimit)}`}
+          </span>
+        </div>
+        {u.uploadLimit !== null && (
+          <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-field">
+            <span
+              className={`block h-full ${u.bytes.images > u.uploadLimit ? 'bg-rose-500' : 'bg-teal-500'}`}
+              style={{ width: `${u.uploadLimit ? Math.min(100, (u.bytes.images / u.uploadLimit) * 100) : 100}%` }}
+            />
+          </div>
+        )}
+        <StorageLimitForm
+          key={u.uploadLimit ?? 'none'}
+          value={u.uploadLimit}
+          onSave={async (uploadLimit) => setData(await api<{ user: AdminUser }>(`/admin/users/${u.id}/upload-limit`, { method: 'PUT', body: { uploadLimit } }))}
+        />
+        <p className="mt-2 text-xs text-stone-500">Limits new photo uploads. Photos already stored are kept even if they are over the limit.</p>
+      </section>
+
       <h2 className="mb-2 font-semibold">Activity</h2>
       <LogsTable userId={u.id} />
 
@@ -308,6 +333,35 @@ export function AdminLogsPage() {
       <PageHeader title="Admin" />
       <AdminTabs />
       <LogsTable />
+    </div>
+  );
+}
+
+// ---------- site settings ----------
+
+export function AdminSettingsPage() {
+  const { data, setData, error, loading } = useApi<{ settings: { defaultUploadLimit: number | null } }>('/admin/settings');
+  return (
+    <div>
+      <PageHeader title="Admin" />
+      <AdminTabs />
+      {error && <Alert>{error}</Alert>}
+      {loading && !data ? (
+        <Spinner />
+      ) : data ? (
+        <section className="card max-w-2xl p-4">
+          <h2 className="mb-1 font-semibold">Default photo storage limit</h2>
+          <p className="mb-3 text-sm text-stone-400">
+            How much space new accounts get for clothing photos. It's copied to each account when it's created; change one user's limit
+            on their page under Users. Changing this doesn't affect existing accounts.
+          </p>
+          <StorageLimitForm
+            key={data.settings.defaultUploadLimit ?? 'none'}
+            value={data.settings.defaultUploadLimit}
+            onSave={async (defaultUploadLimit) => setData(await api('/admin/settings', { method: 'PUT', body: { defaultUploadLimit } }))}
+          />
+        </section>
+      ) : null}
     </div>
   );
 }

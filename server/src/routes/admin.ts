@@ -10,6 +10,7 @@ import { badRequest, idParam, notFound } from '../lib/http.js';
 import { uid } from '../middleware/auth.js';
 import { audit } from '../middleware/requestLog.js';
 import { searchLogs } from '../services/activityLog.js';
+import { backfillImageSizes, MAX_UPLOAD_LIMIT } from '../services/uploads.js';
 import { getUser, type UserRow } from '../services/users.js';
 import { passwordSchema } from './auth.js';
 import { defaultRulesRouter } from './defaultRules.js';
@@ -23,7 +24,7 @@ adminRouter.use('/default-rules', defaultRulesRouter);
  * (pg_column_size), not including index overhead.
  */
 const USAGE_SQL = `
-  SELECT u.id, u.email, u.display_name, u.is_admin, u.location_name, u.timezone, u.created_at, u.last_login_at,
+  SELECT u.id, u.email, u.display_name, u.is_admin, u.location_name, u.timezone, u.created_at, u.last_login_at, u.upload_limit_bytes,
     (SELECT count(*) FROM items WHERE user_id = u.id)::int AS items,
     (SELECT count(*) FROM rules WHERE user_id = u.id)::int AS rules,
     (SELECT count(*) FROM outfits WHERE user_id = u.id)::int AS outfits,
@@ -53,6 +54,7 @@ interface UsageRow {
   timezone: string;
   created_at: Date;
   last_login_at: Date | null;
+  upload_limit_bytes: string | null;
   items: number;
   rules: number;
   outfits: number;
@@ -88,23 +90,11 @@ function toAdminUser(r: UsageRow) {
     createdAt: r.created_at.toISOString(),
     lastLoginAt: r.last_login_at?.toISOString() ?? null,
     lastActivityAt: r.last_activity_at?.toISOString() ?? null,
+    /** Photo storage limit in bytes; null = no limit. */
+    uploadLimit: r.upload_limit_bytes === null ? null : Number(r.upload_limit_bytes),
     counts: { items: r.items, rules: r.rules, outfits: r.outfits, washEvents: r.wash_events, tags: r.tags, logs: r.logs },
     bytes: { ...bytes, database, total: database + bytes.images + bytes.logs },
   };
-}
-
-/** Fills in image_bytes for photos uploaded before sizes were recorded. */
-async function backfillImageSizes() {
-  const { rows } = await query<{ id: number; image_path: string }>(
-    'SELECT id, image_path FROM items WHERE image_path IS NOT NULL AND image_bytes IS NULL LIMIT 500',
-  );
-  for (const r of rows) {
-    const size = await fs
-      .stat(path.join(config.uploadDir, path.basename(r.image_path)))
-      .then((s) => s.size)
-      .catch(() => 0);
-    await query('UPDATE items SET image_bytes = $1 WHERE id = $2', [size, r.id]);
-  }
 }
 
 async function getAdminUser(id: number) {
@@ -163,6 +153,43 @@ adminRouter.post('/users/:id/reset-password', async (req, res) => {
   await query('UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2', [hash, id]);
   audit(req, 'admin.password_reset', { entityType: 'user', entityId: id, details: { email: user.email, generated: !!generated } });
   res.json({ password: generated });
+});
+
+/** Bytes of photo storage; null means no limit. */
+const uploadLimitSchema = z.number().int().min(0).max(MAX_UPLOAD_LIMIT).nullable();
+
+adminRouter.put('/users/:id/upload-limit', async (req, res) => {
+  const id = idParam(req.params.id);
+  const { uploadLimit } = z.object({ uploadLimit: uploadLimitSchema }).parse(req.body);
+  const before = await getAdminUser(id);
+  await query('UPDATE users SET upload_limit_bytes = $1 WHERE id = $2', [uploadLimit, id]);
+  audit(req, 'admin.upload_limit_change', {
+    entityType: 'user',
+    entityId: id,
+    details: { email: before.email, from: before.uploadLimit, to: uploadLimit },
+  });
+  res.json({ user: await getAdminUser(id) });
+});
+
+// ---------- site settings ----------
+
+const getSettings = async () => {
+  const { rows } = await query<{ default_upload_limit_bytes: string | null }>('SELECT default_upload_limit_bytes FROM app_settings');
+  const v = rows[0]?.default_upload_limit_bytes ?? null;
+  return { defaultUploadLimit: v === null ? null : Number(v) };
+};
+
+adminRouter.get('/settings', async (_req, res) => {
+  res.json({ settings: await getSettings() });
+});
+
+/** The default photo storage limit is copied to accounts created afterwards; existing accounts keep theirs. */
+adminRouter.put('/settings', async (req, res) => {
+  const { defaultUploadLimit } = z.object({ defaultUploadLimit: uploadLimitSchema }).parse(req.body);
+  const before = await getSettings();
+  await query('UPDATE app_settings SET default_upload_limit_bytes = $1', [defaultUploadLimit]);
+  audit(req, 'admin.settings_change', { details: { defaultUploadLimit: { from: before.defaultUploadLimit, to: defaultUploadLimit } } });
+  res.json({ settings: await getSettings() });
 });
 
 adminRouter.put('/users/:id/admin', async (req, res) => {

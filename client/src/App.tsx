@@ -2,7 +2,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from './auth/AuthContext';
 import Layout from './components/Layout';
 import { Spinner } from './components/ui';
-import { AdminLogsPage, AdminTabs, AdminUserPage, AdminUsersPage } from './pages/AdminPages';
+import { AdminLogsPage, AdminSettingsPage, AdminTabs, AdminUserPage, AdminUsersPage } from './pages/AdminPages';
 import AuthPage from './pages/AuthPage';
 import CalendarPage from './pages/CalendarPage';
 import DashboardPage from './pages/DashboardPage';
@@ -51,6 +51,7 @@ export default function App() {
         <Route path="admin/users/:id" element={<RequireAdmin><AdminUserPage /></RequireAdmin>} />
         <Route path="admin/default-rules" element={<RequireAdmin><RulesPage key="defaults" scope={DEFAULT_RULES} tabs={<AdminTabs />} /></RequireAdmin>} />
         <Route path="admin/default-rules/:id" element={<RequireAdmin><RuleEditorPage scope={DEFAULT_RULES} /></RequireAdmin>} />
+        <Route path="admin/settings" element={<RequireAdmin><AdminSettingsPage /></RequireAdmin>} />
         <Route path="admin/logs" element={<RequireAdmin><AdminLogsPage /></RequireAdmin>} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

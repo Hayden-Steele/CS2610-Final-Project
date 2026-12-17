@@ -30,6 +30,8 @@ export interface AdminUser {
   createdAt: string;
   lastLoginAt: string | null;
   lastActivityAt: string | null;
+  /** Photo storage limit in bytes; null = no limit. */
+  uploadLimit: number | null;
   counts: { items: number; rules: number; outfits: number; washEvents: number; tags: number; logs: number };
   bytes: { images: number; items: number; rules: number; outfits: number; other: number; logs: number; database: number; total: number };
 }
@@ -226,4 +228,10 @@ export interface RuleTestResponse {
   dayTagIds: number[];
   picks: Array<{ nodeId: string; item: Item }>;
   outfit: { warnings: string[]; items: OutfitItem[] };
+}
+
+export interface PhotoStorage {
+  used: number;
+  /** Bytes; null = no limit. */
+  limit: number | null;
 }

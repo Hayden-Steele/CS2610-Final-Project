@@ -32,8 +32,9 @@ authRouter.post('/register', async (req, res) => {
     const { rows: existing } = await client.query('SELECT 1 FROM users WHERE email = $1', [body.email]);
     if (existing.length) throw new HttpError(409, 'An account with that email already exists');
     const { rows } = await client.query<UserRow>(
-      `INSERT INTO users (email, password_hash, display_name, timezone, is_admin, last_login_at)
-       VALUES ($1, $2, $3, COALESCE($4, 'America/Denver'), NOT EXISTS (SELECT 1 FROM users), now())
+      `INSERT INTO users (email, password_hash, display_name, timezone, is_admin, last_login_at, upload_limit_bytes)
+       VALUES ($1, $2, $3, COALESCE($4, 'America/Denver'), NOT EXISTS (SELECT 1 FROM users), now(),
+               (SELECT default_upload_limit_bytes FROM app_settings))
        RETURNING *`,
       [body.email, hash, body.displayName, body.timezone ?? null],
     );

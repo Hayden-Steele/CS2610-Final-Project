@@ -5,12 +5,13 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { config } from '../config.js';
-import { query, withTransaction, type Queryable } from '../db/pool.js';
+import { pool, query, withTransaction, type Queryable } from '../db/pool.js';
 import { badRequest, idParam, notFound } from '../lib/http.js';
 import { uid } from '../middleware/auth.js';
 import { audit } from '../middleware/requestLog.js';
 import { ITEM_TYPES } from '../rules/types.js';
 import { ITEM_COLUMNS, listItems, toItemDto, type ItemRow } from '../services/items.js';
+import { assertPhotoFits, backfillImageSizes, photoUsage } from '../services/uploads.js';
 
 export const itemsRouter = Router();
 
@@ -80,6 +81,12 @@ itemsRouter.get('/', async (req, res) => {
   res.json({ items: (await listItems(uid(req))).map(toItemDto) });
 });
 
+/** The user's photo storage use and limit (null = no limit). */
+itemsRouter.get('/storage', async (req, res) => {
+  await backfillImageSizes();
+  res.json(await photoUsage(pool, uid(req)));
+});
+
 itemsRouter.get('/:id', async (req, res) => {
   res.json({ item: toItemDto(await getOwnedItem(uid(req), idParam(req.params.id))) });
 });
@@ -88,7 +95,9 @@ itemsRouter.post('/', upload.single('image'), async (req, res) => {
   try {
     const body = itemSchema.parse(req.body);
     const userId = uid(req);
+    if (req.file) await backfillImageSizes();
     const id = await withTransaction(async (client) => {
+      if (req.file) await assertPhotoFits(client, userId, req.file.size);
       const { rows } = await client.query<{ id: number }>(
         `INSERT INTO items (user_id, name, type, color, warmth, wear_limit, wear_count, image_path, image_bytes)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
@@ -121,7 +130,9 @@ itemsRouter.put('/:id', upload.single('image'), async (req, res) => {
       imageBytes = req.file?.size ?? null;
     }
 
+    if (req.file) await backfillImageSizes();
     await withTransaction(async (client) => {
+      if (req.file) await assertPhotoFits(client, userId, req.file.size, existing.id);
       await client.query(
         `UPDATE items SET name = $1, type = $2, color = $3, warmth = $4, wear_limit = $5, wear_count = $6, image_path = $7,
                 image_bytes = $10
