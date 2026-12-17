@@ -17,6 +17,7 @@ import { listItems, toEngineItem, toItemDto } from '../services/items.js';
 import { isClean } from '../services/laundry.js';
 import { planningContext, loadRules } from '../services/outfits.js';
 import { planDay } from '../services/planner.js';
+import { copyDefaultRules } from '../services/rules.js';
 
 export const rulesRouter = Router();
 
@@ -93,6 +94,19 @@ rulesRouter.put('/order', async (req, res) => {
   });
   const { rows } = await query<RuleRow>('SELECT * FROM rules WHERE user_id = $1 ORDER BY priority, id', [userId]);
   audit(req, 'rule.reorder', { details: { order: rows.map((r) => ({ id: r.id, name: r.name })) } });
+  res.json({ rules: rows.map(toRuleDto) });
+});
+
+/** Deletes all of the user's rules and replaces them with copies of the current default rules. */
+rulesRouter.post('/reset', async (req, res) => {
+  const userId = uid(req);
+  const deleted = await withTransaction(async (client) => {
+    const { rows } = await client.query<{ id: number; name: string }>('DELETE FROM rules WHERE user_id = $1 RETURNING id, name', [userId]);
+    await copyDefaultRules(client, userId);
+    return rows;
+  });
+  const { rows } = await query<RuleRow>('SELECT * FROM rules WHERE user_id = $1 ORDER BY priority, id', [userId]);
+  audit(req, 'rule.reset', { details: { deleted: deleted.map((r) => r.name), added: rows.map((r) => r.name) } });
   res.json({ rules: rows.map(toRuleDto) });
 });
 

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { api, errorMessage } from '../api/client';
 import type { Rule } from '../api/types';
 import { useApi } from '../api/useApi';
-import { Alert, EmptyState, PageHeader, Spinner } from '../components/ui';
+import { Alert, EmptyState, Modal, PageHeader, Spinner } from '../components/ui';
 
 /** Where a rules page reads and writes: the user's own rules, or the defaults new accounts get (admin). */
 export interface RuleScope {
@@ -21,6 +21,7 @@ export const DEFAULT_RULES: RuleScope = { api: '/admin/default-rules', route: '/
 export default function RulesPage({ scope = USER_RULES, tabs }: { scope?: RuleScope; tabs?: React.ReactNode }) {
   const { data, setData, error, loading } = useApi<{ rules: Rule[] }>(scope.api);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const navigate = useNavigate();
   const rules = data?.rules ?? [];
 
@@ -64,7 +65,14 @@ export default function RulesPage({ scope = USER_RULES, tabs }: { scope?: RuleSc
     <div className="max-w-3xl">
       <PageHeader
         title={scope.title}
-        actions={<button className="btn-primary" onClick={create}>+ New rule</button>}
+        actions={
+          <>
+            {!scope.isDefaults && (
+              <button className="btn-secondary" onClick={() => setConfirmingReset(true)}>Reset to defaults</button>
+            )}
+            <button className="btn-primary" onClick={create}>+ New rule</button>
+          </>
+        }
       />
       {tabs}
       {scope.isDefaults && (
@@ -103,6 +111,50 @@ export default function RulesPage({ scope = USER_RULES, tabs }: { scope?: RuleSc
           ))}
         </ol>
       )}
+      {confirmingReset && (
+        <ResetRulesModal
+          count={rules.length}
+          onClose={() => setConfirmingReset(false)}
+          onReset={(rules) => {
+            setData({ rules });
+            setActionError(null);
+            setConfirmingReset(false);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function ResetRulesModal({ count, onClose, onReset }: { count: number; onClose: () => void; onReset: (rules: Rule[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const reset = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onReset((await api<{ rules: Rule[] }>('/rules/reset', { method: 'POST' })).rules);
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Reset rules to defaults?" onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <p>
+          This permanently deletes {count === 0 ? 'your rules' : <span className="font-semibold text-stone-100">all {count} of your rules</span>}
+          , including any changes you've made to them, and replaces them with the default rules that new accounts start with.
+        </p>
+        <p className="text-stone-400">This can't be undone. To keep a rule, open it and copy it first (Ctrl/⌘+C), so you can paste it back afterwards.</p>
+        {error && <Alert>{error}</Alert>}
+        <div className="flex justify-end gap-2">
+          <button className="btn-secondary" onClick={onClose} autoFocus>Cancel</button>
+          <button className="btn-danger" disabled={busy} onClick={reset}>{busy ? 'Resetting…' : 'Delete my rules and reset'}</button>
+        </div>
+      </div>
+    </Modal>
   );
 }

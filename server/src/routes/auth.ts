@@ -6,6 +6,7 @@ import { HttpError } from '../lib/http.js';
 import { isValidTimeZone } from '../lib/dates.js';
 import { clearAuthCookie, requireAuth, setAuthCookie, uid } from '../middleware/auth.js';
 import { audit } from '../middleware/requestLog.js';
+import { copyDefaultRules } from '../services/rules.js';
 import { getUser, toUserDto, type UserRow } from '../services/users.js';
 
 export const authRouter = Router();
@@ -39,12 +40,7 @@ authRouter.post('/register', async (req, res) => {
       [body.email, hash, body.displayName, body.timezone ?? null],
     );
     const created = rows[0]!;
-    // Copy the default rules (set by an admin) into the new account.
-    await client.query(
-      `INSERT INTO rules (user_id, name, description, priority, enabled, graph)
-       SELECT $1, name, description, priority, enabled, graph FROM default_rules ORDER BY priority, id`,
-      [created.id],
-    );
+    await copyDefaultRules(client, created.id);
     return created;
   });
 
