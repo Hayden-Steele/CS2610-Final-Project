@@ -19,6 +19,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link, useParams } from 'react-router';
+import { USER_RULES, type RuleScope } from './RulesPage';
 import { api, ApiError, errorMessage } from '../api/client';
 import type { NodeTypeDef, Rule, RuleGraph, RuleTestResponse, Tag } from '../api/types';
 import ItemThumb from '../components/ItemThumb';
@@ -28,6 +29,7 @@ import ConnectionLine from '../rules/ConnectionLine';
 import { EditorContext } from '../rules/EditorContext';
 import NodeSearch, { matchesQuery } from '../rules/NodeSearch';
 import RuleNode from '../rules/RuleNode';
+import { copyText, parsePaste } from '../rules/clipboard';
 import {
   CATEGORIES,
   CATEGORY_STYLES,
@@ -45,9 +47,13 @@ interface EditorData {
   defs: NodeTypeDef[];
   rule: Rule;
   tags: Tag[];
+  scope: RuleScope;
 }
 
-export default function RuleEditorPage() {
+/** Default rules are copied to new accounts, which have no tags: leave out nodes that must name a tag. */
+const needsTag = (d: NodeTypeDef) => d.fields.some((f) => f.kind === 'tag' && !f.socket);
+
+export default function RuleEditorPage({ scope = USER_RULES }: { scope?: RuleScope }) {
   const { id } = useParams();
   const [data, setData] = useState<EditorData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,12 +61,14 @@ export default function RuleEditorPage() {
   useEffect(() => {
     Promise.all([
       api<{ nodeTypes: NodeTypeDef[] }>('/rules/node-types'),
-      api<{ rule: Rule }>(`/rules/${id}`),
-      api<{ tags: Tag[] }>('/tags'),
+      api<{ rule: Rule }>(`${scope.api}/${id}`),
+      scope.isDefaults ? { tags: [] } : api<{ tags: Tag[] }>('/tags'),
     ])
-      .then(([t, r, tg]) => setData({ defs: t.nodeTypes, rule: r.rule, tags: tg.tags }))
+      .then(([t, r, tg]) =>
+        setData({ defs: scope.isDefaults ? t.nodeTypes.filter((d) => !needsTag(d)) : t.nodeTypes, rule: r.rule, tags: tg.tags, scope }),
+      )
       .catch((err) => setError(errorMessage(err)));
-  }, [id]);
+  }, [id, scope]);
 
   if (error) return <Alert>{error}</Alert>;
   if (!data) return <Spinner className="mt-16" />;
@@ -136,7 +144,7 @@ interface SearchState {
 
 // ---------- editor ----------
 
-function Editor({ defs, rule: initial, tags }: EditorData) {
+function Editor({ defs, rule: initial, tags, scope }: EditorData) {
   const defMap = useMemo(() => new Map(defs.map((d) => [d.type, d])), [defs]);
   const nodeTypes = useMemo(() => Object.fromEntries(defs.map((d) => [d.type, RuleNode])), [defs]);
   const start = useMemo(() => toFlow(initial.graph, defMap), [initial, defMap]);
@@ -341,7 +349,63 @@ function Editor({ defs, rule: initial, tags }: EditorData) {
     setEdges((es) => [...es, ...edgeCopies]);
   }, [nodes, edges, defMap, nodeType, setNodes, setEdges]);
 
-  // Blender shortcuts: Shift+A add, Shift+D duplicate, Home frame all. (X / Delete delete via React Flow.)
+  // Copy / paste through the system clipboard (as JSON text), so nodes can move between
+  // rules, accounts and servers. Copying with nothing selected copies the whole rule.
+  useEffect(() => {
+    const inTextField = () => {
+      const el = document.activeElement as HTMLElement | null;
+      return !!el && (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) || el.isContentEditable);
+    };
+    const onCopy = (e: ClipboardEvent) => {
+      if (search || inTextField() || window.getSelection()?.toString()) return;
+      const selected = nodes.filter((n) => n.selected);
+      const chosen = selected.length ? selected : nodes;
+      if (chosen.length === 0 || !e.clipboardData) return;
+      e.preventDefault();
+      e.clipboardData.setData('text/plain', copyText(fromFlow(chosen, edges), defMap, tags));
+      const n = chosen.length;
+      setStatus({ kind: 'success', message: `Copied ${selected.length ? '' : 'the whole rule: '}${n} node${n === 1 ? '' : 's'}.` });
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (search || inTextField()) return;
+      const pasted = parsePaste(e.clipboardData?.getData('text/plain') ?? '', defMap, tags, newId);
+      if (!pasted) return;
+      e.preventDefault();
+      const { graph: g, skippedTypes, missingTags } = pasted;
+      const details = [
+        ...(skippedTypes.length ? [`Left out nodes this editor doesn't offer: ${skippedTypes.join(', ')}.`] : []),
+        ...(missingTags.length ? [`No tag here named ${missingTags.map((t) => `"${t}"`).join(', ')}; choose a tag on those nodes.`] : []),
+      ];
+      if (g.nodes.length === 0) {
+        setStatus({ kind: 'error', message: 'Nothing to paste.', details });
+        return;
+      }
+      // Place the pasted nodes' top-left corner at the mouse (or the middle of the canvas).
+      const rect = wrapper.current?.getBoundingClientRect();
+      const { x, y, inside } = mouse.current;
+      const at = screenToFlowPosition(
+        inside || !rect ? { x, y } : { x: rect.left + rect.width / 2 - 100, y: rect.top + rect.height / 2 - 60 },
+      );
+      const minX = Math.min(...g.nodes.map((n) => n.position.x));
+      const minY = Math.min(...g.nodes.map((n) => n.position.y));
+      const flow = toFlow(
+        { ...g, nodes: g.nodes.map((n) => ({ ...n, position: { x: n.position.x - minX + at.x, y: n.position.y - minY + at.y } })) },
+        defMap,
+      );
+      setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), ...flow.nodes.map((n) => ({ ...n, selected: true }))]);
+      setEdges((es) => [...es, ...flow.edges]);
+      const n = g.nodes.length;
+      setStatus({ kind: details.length ? 'error' : 'success', message: `Pasted ${n} node${n === 1 ? '' : 's'}.`, details });
+    };
+    document.addEventListener('copy', onCopy);
+    document.addEventListener('paste', onPaste);
+    return () => {
+      document.removeEventListener('copy', onCopy);
+      document.removeEventListener('paste', onPaste);
+    };
+  }, [search, nodes, edges, defMap, tags, screenToFlowPosition, setNodes, setEdges]);
+
+  // Blender shortcuts: Shift+A add, Shift+D duplicate, Home frame all, Ctrl/⌘+A select all. (X / Delete delete via React Flow.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
@@ -355,6 +419,9 @@ function Editor({ defs, rule: initial, tags }: EditorData) {
       } else if (e.shiftKey && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         duplicateSelection();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setNodes((ns) => ns.map((n) => ({ ...n, selected: true })));
       } else if (e.key === 'Home') {
         e.preventDefault();
         void fitView({ padding: 0.2, maxZoom: 1, duration: 200 });
@@ -362,7 +429,7 @@ function Editor({ defs, rule: initial, tags }: EditorData) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [search, openSearch, duplicateSelection, fitView]);
+  }, [search, openSearch, duplicateSelection, fitView, setNodes]);
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -378,7 +445,7 @@ function Editor({ defs, rule: initial, tags }: EditorData) {
     setSaving(true);
     setStatus(null);
     try {
-      const { rule } = await api<{ rule: Rule }>(`/rules/${initial.id}`, { method: 'PUT', body: { name, enabled, graph } });
+      const { rule } = await api<{ rule: Rule }>(`${scope.api}/${initial.id}`, { method: 'PUT', body: { name, enabled, graph } });
       setSavedSnapshot(JSON.stringify({ name: rule.name, enabled: rule.enabled, graph }));
       setName(rule.name);
       setStatus({ kind: 'success', message: 'Saved.' });
@@ -393,7 +460,8 @@ function Editor({ defs, rule: initial, tags }: EditorData) {
     <EditorContext.Provider value={ctx}>
       <div className="-mx-4 -my-6 flex h-[calc(100vh-3.5rem)] flex-col bg-canvas text-stone-200">
         <div className="flex flex-wrap items-center gap-2 border-b border-black bg-surface px-3 py-1.5 text-sm">
-          <Link to="/rules" className="rounded px-2 py-1 text-stone-300 hover:bg-raised">← Rules</Link>
+          <Link to={scope.route} className="rounded px-2 py-1 text-stone-300 hover:bg-raised">← {scope.title}</Link>
+          {scope.isDefaults && <span className="rounded bg-highlight/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-highlight">Default for new users</span>}
           <input
             className="w-64 rounded border border-edge bg-canvas px-2 py-1 text-stone-100 outline-none focus:border-accent"
             value={name}
@@ -408,7 +476,7 @@ function Editor({ defs, rule: initial, tags }: EditorData) {
             {dirty && <span className="text-xs text-amber-400">Unsaved</span>}
             <span
               className="cursor-help rounded px-2 py-1 text-xs text-stone-400 hover:bg-raised"
-              title={'Shift+A or double-click: add node\nDrag a wire to empty space: add connected node\nDrag from a connected input: pick up its wire\nShift+D: duplicate\nX / Delete: delete\nHome: frame all\nMiddle/right drag: pan · Wheel: zoom · Left drag: box select'}
+              title={'Shift+A or double-click: add node\nDrag a wire to empty space: add connected node\nDrag from a connected input: pick up its wire\nShift+D: duplicate\nCtrl/⌘+A: select all\nCtrl/⌘+C / V: copy / paste (nothing selected copies the whole rule; works between servers)\nX / Delete: delete\nHome: frame all\nMiddle/right drag: pan · Wheel: zoom · Left drag: box select'}
             >
               ⌨ Shortcuts
             </span>
@@ -476,7 +544,7 @@ function Editor({ defs, rule: initial, tags }: EditorData) {
               <NodeSearch x={search.x} y={search.y} defs={searchDefs} onPick={pickFromSearch} onClose={() => setSearch(null)} />
             )}
           </div>
-          {showTest && <TestPanel ruleId={initial.id} graph={graph} tags={tags} onHits={setTestHits} />}
+          {showTest && <TestPanel scope={scope} ruleId={initial.id} graph={graph} tags={tags} onHits={setTestHits} />}
         </div>
       </div>
     </EditorContext.Provider>
@@ -551,7 +619,7 @@ function Legend() {
 
 const darkInput = 'w-full rounded border border-edge bg-canvas px-2 py-1 text-stone-100 outline-none focus:border-accent';
 
-function TestPanel({ ruleId, graph, tags, onHits }: { ruleId: number; graph: RuleGraph; tags: Tag[]; onHits: (hits: Map<string, string>) => void }) {
+function TestPanel({ scope, ruleId, graph, tags, onHits }: { scope: RuleScope; ruleId: number; graph: RuleGraph; tags: Tag[]; onHits: (hits: Map<string, string>) => void }) {
   const [high, setHigh] = useState(45);
   const [low, setLow] = useState(30);
   const [precip, setPrecip] = useState(20);
@@ -567,7 +635,7 @@ function TestPanel({ ruleId, graph, tags, onHits }: { ruleId: number; graph: Rul
     setBusy(true);
     setError(null);
     try {
-      const r = await api<RuleTestResponse>('/rules/test', {
+      const r = await api<RuleTestResponse>(`${scope.api}/test`, {
         method: 'POST',
         body: { graph, ruleId, date: date || undefined, dayTagIds: [...tagIds], weather: { high, low, precipChance: precip } },
       });
@@ -592,6 +660,7 @@ function TestPanel({ ruleId, graph, tags, onHits }: { ruleId: number; graph: Rul
   return (
     <aside className="w-72 shrink-0 space-y-3 overflow-y-auto border-l border-black bg-panel p-3 text-[12px]">
       <h3 className="text-sm font-semibold text-stone-100">Test</h3>
+      {scope.isDefaults && <p className="text-stone-400">Runs on your own wardrobe, with the other enabled default rules.</p>}
       <div className="grid grid-cols-2 gap-2">
         {num('High °F', high, setHigh, -60, 130)}
         {num('Low °F', low, setLow, -60, 130)}
@@ -650,7 +719,7 @@ function TestPanel({ ruleId, graph, tags, onHits }: { ruleId: number; graph: Rul
             )}
           </div>
           <div>
-            <p className="font-medium text-stone-100">All enabled rules</p>
+            <p className="font-medium text-stone-100">{scope.isDefaults ? 'All enabled default rules' : 'All enabled rules'}</p>
             {result.outfit.items.map((i) => (
               <div key={i.id} className="mt-1 flex items-center gap-2">
                 <ItemThumb item={i} size="sm" />

@@ -8,12 +8,13 @@ import LogsTable from '../components/LogsTable';
 import { Alert, EmptyState, Modal, PageHeader, Spinner } from '../components/ui';
 import { formatBytes, formatDateTime } from '../lib';
 
-function AdminTabs() {
+export function AdminTabs() {
   const cls = ({ isActive }: { isActive: boolean }) =>
     `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-accent text-white' : 'text-stone-300 hover:bg-raised'}`;
   return (
     <div className="mb-5 flex gap-1">
       <NavLink to="/admin" end className={cls}>Users</NavLink>
+      <NavLink to="/admin/default-rules" className={cls}>Default rules</NavLink>
       <NavLink to="/admin/logs" className={cls}>Logs</NavLink>
     </div>
   );

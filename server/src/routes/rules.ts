@@ -20,7 +20,7 @@ import { planDay } from '../services/planner.js';
 
 export const rulesRouter = Router();
 
-interface RuleRow {
+export interface RuleRow {
   id: number;
   name: string;
   priority: number;
@@ -30,7 +30,7 @@ interface RuleRow {
   updated_at: Date;
 }
 
-const toRuleDto = (r: RuleRow) => ({
+export const toRuleDto = (r: RuleRow) => ({
   id: r.id,
   name: r.name,
   priority: r.priority,
@@ -89,27 +89,33 @@ rulesRouter.put('/order', async (req, res) => {
   res.json({ rules: rows.map(toRuleDto) });
 });
 
+export const testBodySchema = z.object({
+  graph: z.unknown(),
+  ruleId: z.number().int().positive().optional(),
+  date: z.string().regex(DATE_RE).optional(),
+  /** Day tags to test with; defaults to the tags scheduled on `date`. */
+  dayTagIds: z.array(z.number().int().positive()).max(100).optional(),
+  weather: z.object({
+    high: z.number().finite().nullable(),
+    low: z.number().finite().nullable(),
+    precipChance: z.number().min(0).max(100).nullable(),
+  }),
+});
+
+type PlannerRules = Awaited<ReturnType<typeof loadRules>>;
+
 /**
- * Tries a rule graph (saved or not) against sample weather without saving anything.
- * Returns what the rule alone picks, and the full outfit with all enabled rules.
+ * Runs a rule graph (saved or not) against sample weather and the user's wardrobe without saving anything.
+ * `rules` is every enabled rule in priority order, with the rule under test already in its place.
+ * Returns what the rule alone picks, and the full outfit with all of `rules`.
  */
-rulesRouter.post('/test', async (req, res) => {
-  const body = z
-    .object({
-      graph: z.unknown(),
-      ruleId: z.number().int().positive().optional(),
-      date: z.string().regex(DATE_RE).optional(),
-      /** Day tags to test with; defaults to the tags scheduled on `date`. */
-      dayTagIds: z.array(z.number().int().positive()).max(100).optional(),
-      weather: z.object({
-        high: z.number().finite().nullable(),
-        low: z.number().finite().nullable(),
-        precipChance: z.number().min(0).max(100).nullable(),
-      }),
-    })
-    .parse(req.body);
-  const graph = await parseGraph(uid(req), body.graph);
-  const ctx = await planningContext(uid(req));
+export async function runRuleTest(
+  userId: number,
+  graph: RuleGraph,
+  body: z.infer<typeof testBodySchema>,
+  rules: (thisRule: PlannerRules[number]) => Promise<PlannerRules>,
+) {
+  const ctx = await planningContext(userId);
   const date = body.date ?? ctx.today;
   const weather = { date, ...body.weather, summary: 'Sample weather' };
   const itemRows = await listItems(ctx.user.id);
@@ -118,10 +124,8 @@ rulesRouter.post('/test', async (req, res) => {
   const clean = items.filter(isClean);
   const dayTagIds = body.dayTagIds ?? (await dayTagsForRange(ctx.user.id, date, date)).get(date) ?? [];
 
-  // Run every enabled rule, using this unsaved graph in place of its saved copy.
-  const rules = (await loadRules(ctx.user.id)).filter((r) => r.id !== body.ruleId);
   const thisRule = { id: body.ruleId ?? 0, name: 'This rule', graph };
-  const ruleList = body.ruleId ? await withPriority(ctx.user.id, body.ruleId, rules, thisRule) : [thisRule, ...rules];
+  const ruleList = await rules(thisRule);
 
   // "This rule" sees what higher-priority rules selected, and draws the same random
   // numbers they leave it, so its result matches its part of the full outfit.
@@ -133,23 +137,37 @@ rulesRouter.post('/test', async (req, res) => {
 
   const plan = planDay({ date, weather, items, rules: ruleList, dayTagIds, rng: seededRng('test', seed) });
 
-  audit(req, 'rule.test', {
-    entityType: 'rule',
-    entityId: body.ruleId,
-    details: { date, weather: body.weather, dayTagIds, picks: picks.map((p) => p.item.name) },
-  });
-  res.json({
+  return {
+    date,
     dayTagIds,
     picks: picks.map((p) => ({ nodeId: p.nodeId, item: toItemDto(rows.get(p.item.id)!) })),
     outfit: {
       warnings: plan.warnings,
       items: plan.slots.map((s) => ({ ...toItemDto(rows.get(s.item.id)!), reason: s.reason })),
     },
+  };
+}
+
+/** Tries a rule against sample weather, alongside the user's other enabled rules. */
+rulesRouter.post('/test', async (req, res) => {
+  const body = testBodySchema.parse(req.body);
+  const userId = uid(req);
+  const graph = await parseGraph(userId, body.graph);
+  const { date, ...result } = await runRuleTest(userId, graph, body, async (thisRule) => {
+    // Every enabled rule, using this unsaved graph in place of its saved copy.
+    const rules = (await loadRules(userId)).filter((r) => r.id !== body.ruleId);
+    return body.ruleId ? withPriority(userId, body.ruleId, rules, thisRule) : [thisRule, ...rules];
   });
+  audit(req, 'rule.test', {
+    entityType: 'rule',
+    entityId: body.ruleId,
+    details: { date, weather: body.weather, dayTagIds: result.dayTagIds, picks: result.picks.map((p) => p.item.name) },
+  });
+  res.json(result);
 });
 
 /** Inserts the rule under test at its saved priority among the enabled rules. */
-async function withPriority(userId: number, ruleId: number, others: Awaited<ReturnType<typeof loadRules>>, rule: (typeof others)[number]) {
+async function withPriority(userId: number, ruleId: number, others: PlannerRules, rule: PlannerRules[number]) {
   const { rows } = await query<{ id: number; priority: number }>('SELECT id, priority FROM rules WHERE user_id = $1', [userId]);
   const priority = new Map(rows.map((r) => [r.id, r.priority]));
   const mine = priority.get(ruleId) ?? -1;

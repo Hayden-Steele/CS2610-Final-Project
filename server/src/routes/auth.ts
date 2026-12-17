@@ -7,7 +7,6 @@ import { isValidTimeZone } from '../lib/dates.js';
 import { clearAuthCookie, requireAuth, setAuthCookie, uid } from '../middleware/auth.js';
 import { audit } from '../middleware/requestLog.js';
 import { getUser, toUserDto, type UserRow } from '../services/users.js';
-import { STARTER_RULES } from '../rules/starters.js';
 
 export const authRouter = Router();
 
@@ -39,12 +38,12 @@ authRouter.post('/register', async (req, res) => {
       [body.email, hash, body.displayName, body.timezone ?? null],
     );
     const created = rows[0]!;
-    // Example rules (disabled) to learn from.
-    for (const [i, rule] of STARTER_RULES.entries()) {
-      await client.query('INSERT INTO rules (user_id, name, priority, enabled, graph) VALUES ($1, $2, $3, $4, $5)', [
-        created.id, rule.name, i, false, JSON.stringify(rule.graph),
-      ]);
-    }
+    // Copy the default rules (set by an admin) into the new account.
+    await client.query(
+      `INSERT INTO rules (user_id, name, priority, enabled, graph)
+       SELECT $1, name, priority, enabled, graph FROM default_rules ORDER BY priority, id`,
+      [created.id],
+    );
     return created;
   });
 

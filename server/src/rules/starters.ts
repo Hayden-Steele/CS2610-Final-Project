@@ -1,6 +1,6 @@
 import type { RuleGraph } from './types.js';
 
-/** Example rules created (disabled) for every new account. */
+/** The example rules that seed the default_rules table (migration 006); used in tests. */
 export const STARTER_RULES: Array<{ name: string; graph: RuleGraph }> = [
   {
     name: 'Cold day: warm shirt',

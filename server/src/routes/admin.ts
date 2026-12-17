@@ -12,8 +12,11 @@ import { audit } from '../middleware/requestLog.js';
 import { searchLogs } from '../services/activityLog.js';
 import { getUser, type UserRow } from '../services/users.js';
 import { passwordSchema } from './auth.js';
+import { defaultRulesRouter } from './defaultRules.js';
 
 export const adminRouter = Router();
+
+adminRouter.use('/default-rules', defaultRulesRouter);
 
 /**
  * Per-user usage. Database bytes are the stored size of the user's rows
