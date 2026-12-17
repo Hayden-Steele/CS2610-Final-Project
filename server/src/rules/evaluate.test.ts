@@ -18,6 +18,13 @@ const items = [tee, flannel, sweater, jeans, rainJacket];
 const coldRule = STARTER_RULES[0]!.graph;
 
 describe('evaluateGraph', () => {
+  it('ignores notes', () => {
+    const withNote = { ...coldRule, nodes: [...coldRule.nodes, node('n', 'note', { text: 'Only on cold days' })] };
+    expect(evaluateGraph(withNote, { date: '2026-12-09', weather: weather(30), items, dayTagIds: [], rng: mulberry32(1) })).toEqual(
+      evaluateGraph(coldRule, { date: '2026-12-09', weather: weather(30), items, dayTagIds: [], rng: mulberry32(1) }),
+    );
+  });
+
   it('proposal example: low below 40°F picks a shirt with warmth 4+', () => {
     const picks = evaluateGraph(coldRule, { date: '2026-12-09', weather: weather(30), items, dayTagIds: [], rng });
     expect(picks).toHaveLength(1);

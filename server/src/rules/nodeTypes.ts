@@ -38,7 +38,7 @@ export interface FieldDef {
   socket?: string;
 }
 
-export type NodeCategory = 'input' | 'list' | 'color' | 'logic' | 'output';
+export type NodeCategory = 'input' | 'list' | 'color' | 'logic' | 'output' | 'note';
 
 export interface NodeTypeDef {
   type: string;
@@ -478,6 +478,15 @@ export const NODE_TYPES: NodeTypeDef[] = [
       { id: 'item', label: 'Item', type: 'item' },
       { id: 'when', label: 'Only if', type: 'boolean' },
     ],
+    outputs: [],
+    fields: [],
+  },
+  {
+    type: 'note',
+    label: 'Note',
+    category: 'note',
+    description: 'A sticky note to explain part of the rule. It does nothing when the rule runs.',
+    inputs: [],
     outputs: [],
     fields: [],
   },

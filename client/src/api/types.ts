@@ -178,7 +178,7 @@ export interface FieldDef {
   socket?: string;
 }
 
-export type NodeCategory = 'input' | 'list' | 'color' | 'logic' | 'output';
+export type NodeCategory = 'input' | 'list' | 'color' | 'logic' | 'output' | 'note';
 
 export interface NodeTypeDef {
   type: string;

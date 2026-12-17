@@ -27,9 +27,10 @@ export const CATEGORY_STYLES: Record<NodeCategory, { label: string; color: strin
   color: { label: 'Color', color: '#6c6c2d' },
   logic: { label: 'Logic', color: '#3b5959' },
   output: { label: 'Output', color: '#4d0017' },
+  note: { label: 'Layout', color: '#a16207' },
 };
 
-export const CATEGORIES: NodeCategory[] = ['input', 'list', 'color', 'logic', 'output'];
+export const CATEGORIES: NodeCategory[] = ['input', 'list', 'color', 'logic', 'output', 'note'];
 
 export function socketsCompatible(from: SocketType, to: SocketType) {
   return from === to || from === 'any' || to === 'any';

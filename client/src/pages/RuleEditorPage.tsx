@@ -28,6 +28,7 @@ import { Alert, Spinner } from '../components/ui';
 import ConnectionLine from '../rules/ConnectionLine';
 import { EditorContext } from '../rules/EditorContext';
 import NodeSearch, { matchesQuery } from '../rules/NodeSearch';
+import NoteNode, { NOTE_SIZE } from '../rules/NoteNode';
 import RuleNode from '../rules/RuleNode';
 import { copyText, parsePaste } from '../rules/clipboard';
 import {
@@ -88,10 +89,17 @@ function makeEdge(defMap: Map<string, NodeTypeDef>, sourceType: string | undefin
   return { ...e, id: `e_${e.source}.${e.sourceHandle}_${e.target}.${e.targetHandle}`, style: edgeStyle(color) };
 }
 
+/** Notes keep their size in their data, and sit behind the other nodes. */
+function noteLayout(type: string, data: Record<string, unknown>): Partial<Node> {
+  if (type !== 'note') return {};
+  const size = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  return { width: size(data.width, NOTE_SIZE.width), height: size(data.height, NOTE_SIZE.height), zIndex: -1 };
+}
+
 function toFlow(graph: RuleGraph, defMap: Map<string, NodeTypeDef>): { nodes: Node[]; edges: Edge[] } {
   const types = new Map(graph.nodes.map((n) => [n.id, n.type]));
   return {
-    nodes: graph.nodes.map((n) => ({ id: n.id, type: n.type, position: n.position, data: { ...n.data } })),
+    nodes: graph.nodes.map((n) => ({ id: n.id, type: n.type, position: n.position, data: { ...n.data }, ...noteLayout(n.type, n.data) })),
     edges: graph.edges.map((e) =>
       makeEdge(defMap, types.get(e.source), {
         source: e.source,
@@ -146,7 +154,7 @@ interface SearchState {
 
 function Editor({ defs, rule: initial, tags, scope }: EditorData) {
   const defMap = useMemo(() => new Map(defs.map((d) => [d.type, d])), [defs]);
-  const nodeTypes = useMemo(() => Object.fromEntries(defs.map((d) => [d.type, RuleNode])), [defs]);
+  const nodeTypes = useMemo(() => Object.fromEntries(defs.map((d) => [d.type, d.type === 'note' ? NoteNode : RuleNode])), [defs]);
   const start = useMemo(() => toFlow(initial.graph, defMap), [initial, defMap]);
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>(start.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
@@ -296,7 +304,7 @@ function Editor({ defs, rule: initial, tags, scope }: EditorData) {
   const addNode = useCallback(
     (def: NodeTypeDef, position: { x: number; y: number }) => {
       const id = newId(def.type);
-      setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { id, type: def.type, position, data: {}, selected: true }]);
+      setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), { id, type: def.type, position, data: {}, selected: true, ...noteLayout(def.type, {}) }]);
       return id;
     },
     [setNodes],

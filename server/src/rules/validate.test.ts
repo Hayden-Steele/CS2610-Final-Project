@@ -9,6 +9,16 @@ describe('validateGraph', () => {
     expect(validateGraph(BLANK_RULE_GRAPH)).toEqual([]);
   });
 
+  it('accepts notes and checks their text and size', () => {
+    const base = BLANK_RULE_GRAPH;
+    const withNote = (data: Record<string, unknown>) => ({ ...base, nodes: [...base.nodes, node('n', 'note', data)] });
+    expect(validateGraph(withNote({ text: 'Picks a random shirt', width: 220, height: 120 }))).toEqual([]);
+    expect(validateGraph(withNote({}))).toEqual([]);
+    expect(validateGraph(withNote({ text: 'x'.repeat(2001) })).join()).toMatch(/Notes must be text/);
+    expect(validateGraph(withNote({ text: 42 })).join()).toMatch(/Notes must be text/);
+    expect(validateGraph(withNote({ width: -5 })).join()).toMatch(/invalid size/);
+  });
+
   it('requires a Wear This node with an item', () => {
     expect(validateGraph(graph([node('s', 'clothingSearch')], []))).toContainEqual(expect.stringMatching(/Wear This/));
     expect(validateGraph(graph([node('w', 'wearThis')], []))).toContainEqual(expect.stringMatching(/needs an item/));

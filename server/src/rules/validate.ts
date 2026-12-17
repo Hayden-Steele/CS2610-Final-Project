@@ -5,6 +5,7 @@ import type { RuleGraph } from './types.js';
 
 export const MAX_NODES = 200;
 export const MAX_EDGES = 400;
+export const MAX_NOTE_LENGTH = 2000;
 
 export const graphSchema = z.object({
   nodes: z
@@ -51,6 +52,17 @@ export function validateGraph(graph: RuleGraph, tags?: UserTags): string[] {
     if (!def) {
       errors.push(`Unknown node type "${node.type}".`);
       continue;
+    }
+    if (node.type === 'note') {
+      const { text, width, height } = node.data;
+      if (text !== undefined && (typeof text !== 'string' || text.length > MAX_NOTE_LENGTH)) {
+        errors.push(`Notes must be text of at most ${MAX_NOTE_LENGTH} characters.`);
+      }
+      for (const size of [width, height]) {
+        if (size !== undefined && (typeof size !== 'number' || !Number.isFinite(size) || size < 40 || size > 4000)) {
+          errors.push('A note has an invalid size.');
+        }
+      }
     }
     for (const field of def.fields) {
       const value = node.data[field.id];
