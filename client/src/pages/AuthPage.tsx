@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { Alert } from '../components/ui';
+import { HelpToggle } from '../components/Help';
+import { Alert, Help } from '../components/ui';
 
 export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const { user, login, register } = useAuth();
@@ -35,15 +36,16 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
-      <div className="card w-full max-w-sm p-8">
+      <div className="card relative w-full max-w-sm p-8">
+        <HelpToggle className="absolute right-3 top-3" />
         <div className="mb-6 text-center">
           <img src="/favicon.svg" alt="" className="mx-auto mb-3 h-12 w-12" />
           <h1 className="text-xl font-bold">{isLogin ? 'Log in' : 'Create account'}</h1>
-          <p className="mt-2 text-sm text-stone-400">
+          <Help className="mt-2">
             {isLogin
               ? 'Plans each day’s outfit from your own clothes, the weather forecast and rules you set.'
               : 'You’ll start with the default rules, which you can change any time. Next you’ll set your location so outfits can follow the weather.'}
-          </p>
+          </Help>
         </div>
         <form onSubmit={submit} className="space-y-4">
           {!isLogin && (

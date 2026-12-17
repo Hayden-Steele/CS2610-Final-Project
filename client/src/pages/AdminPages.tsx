@@ -216,7 +216,7 @@ export function AdminUserPage() {
           value={u.uploadLimit}
           onSave={async (uploadLimit) => setData(await api<{ user: AdminUser }>(`/admin/users/${u.id}/upload-limit`, { method: 'PUT', body: { uploadLimit } }))}
         />
-        <p className="mt-2 text-xs text-stone-500">Limits new photo uploads. Photos already stored are kept even if they are over the limit.</p>
+        <Help className="mt-2 text-xs text-stone-500">Limits new photo uploads. Photos already stored are kept even if they are over the limit.</Help>
       </section>
 
       <h2 className="font-semibold">Activity</h2>
@@ -366,10 +366,10 @@ export function AdminSettingsPage() {
       ) : data ? (
         <section className="card max-w-2xl p-4">
           <h2 className="mb-1 font-semibold">Default photo storage limit</h2>
-          <p className="mb-3 text-sm text-stone-400">
+          <Help className="mb-3">
             How much space new accounts get for clothing photos. It's copied to each account when it's created; change one user's limit
             on their page under Users. Changing this doesn't affect existing accounts.
-          </p>
+          </Help>
           <StorageLimitForm
             key={data.settings.defaultUploadLimit ?? 'none'}
             value={data.settings.defaultUploadLimit}

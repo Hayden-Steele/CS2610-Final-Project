@@ -1,4 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
+import { Help } from './Help';
+
+export { Help };
 
 export function Spinner({ className = '' }: { className?: string }) {
   return (
@@ -16,11 +19,6 @@ export function Alert({ kind = 'error', children }: { kind?: 'error' | 'warning'
     success: 'border-emerald-900 bg-emerald-950/50 text-emerald-200',
   }[kind];
   return <div className={`rounded-lg border px-3 py-2 text-sm ${styles}`}>{children}</div>;
-}
-
-/** Muted text that explains what a page or section does. */
-export function Help({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <p className={`max-w-3xl text-sm leading-relaxed text-stone-400 ${className}`}>{children}</p>;
 }
 
 export function PageHeader({ title, subtitle, actions, help }: { title: string; subtitle?: ReactNode; actions?: ReactNode; help?: ReactNode }) {

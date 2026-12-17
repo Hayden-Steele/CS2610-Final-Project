@@ -125,16 +125,16 @@ export default function SettingsPage() {
         <div>
           <label className="label" htmlFor="dn">Name</label>
           <input id="dn" className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={80} />
-          <p className="mt-1 text-xs text-stone-500">Shown in the top bar. Leave blank to show your email.</p>
+          <Help className="mt-1 text-xs text-stone-500">Shown in the top bar. Leave blank to show your email.</Help>
         </div>
         <div>
           <label className="label" htmlFor="tz">Time zone</label>
           <select id="tz" className="input" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
             {(ZONES.includes(timezone) ? ZONES : [timezone, ...ZONES]).map((z) => <option key={z}>{z}</option>)}
           </select>
-          <p className="mt-1 text-xs text-stone-500">
+          <Help className="mt-1 text-xs text-stone-500">
             Decides when your day starts: a new outfit is suggested after midnight here, and weekday rules and day tags follow this calendar.
-          </p>
+          </Help>
         </div>
         <button className="btn-primary" disabled={busy}>Save profile</button>
       </form>

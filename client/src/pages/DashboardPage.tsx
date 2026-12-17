@@ -74,8 +74,12 @@ export default function DashboardPage() {
           ))}
           {outfit.worn && (
             <Alert kind="success">
-              Worn: each item's wear count went up by one. Items that reach their wear limit move to{' '}
-              <Link to="/laundry" className="underline">Laundry</Link> and are left out of suggestions until washed. Undo if you marked this by mistake.
+              Worn
+              <Help className="text-emerald-200/80">
+                Each item's wear count went up by one. Items that reach their wear limit move to{' '}
+                <Link to="/laundry" className="underline">Laundry</Link> and are left out of suggestions until washed. Undo if you marked this by
+                mistake.
+              </Help>
             </Alert>
           )}
           {outfit.items.length === 0 ? (
@@ -118,7 +122,10 @@ export default function DashboardPage() {
               <p className="mt-3 text-sm text-stone-300">💧 {weather.day.precipChance ?? 0}%</p>
               {data.locationName && <p className="mt-1 text-xs text-stone-500">📍 {data.locationName}</p>}
               {weather.stale && (
-                <p className="mt-2 text-xs text-amber-300">Cached forecast: the weather service couldn't be reached, so this is the last one received.</p>
+                <>
+                  <p className="mt-2 text-xs text-amber-300">Cached forecast</p>
+                  <Help className="text-xs text-amber-300/80">The weather service couldn't be reached, so this is the last one received.</Help>
+                </>
               )}
               <Help className="mt-3 border-t border-edge pt-3 text-xs">
                 From the National Weather Service. The forecast doesn't change your outfit by itself: rules read it with the Weather node, for

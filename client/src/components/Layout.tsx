@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
+import { HelpToggle } from './Help';
 
 const NAV = [
   { to: '/', label: 'Today', end: true },
@@ -38,7 +39,8 @@ export default function Layout() {
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto hidden items-center gap-3 md:flex">
+          <HelpToggle className="ml-auto" />
+          <div className="hidden items-center gap-3 md:flex">
             <span className="text-sm text-stone-400">{user?.displayName || user?.email}</span>
             <button
               className="btn-ghost"
@@ -50,7 +52,7 @@ export default function Layout() {
               Log out
             </button>
           </div>
-          <button className="btn-ghost ml-auto md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
+          <button className="btn-ghost md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
             ☰
           </button>
         </div>

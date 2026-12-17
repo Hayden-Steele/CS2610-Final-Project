@@ -24,7 +24,8 @@ import { api, ApiError, errorMessage } from '../api/client';
 import type { NodeTypeDef, Rule, RuleGraph, RuleTestResponse, Tag } from '../api/types';
 import ItemThumb from '../components/ItemThumb';
 import NumberInput from '../components/NumberInput';
-import { Alert, Spinner } from '../components/ui';
+import { useHelp } from '../components/Help';
+import { Alert, Help, Spinner } from '../components/ui';
 import ConnectionLine from '../rules/ConnectionLine';
 import { EditorContext } from '../rules/EditorContext';
 import NodeSearch, { matchesQuery } from '../rules/NodeSearch';
@@ -650,16 +651,21 @@ function Legend() {
         <span className="h-2.5 w-2.5 rotate-45 bg-stone-300" />
         Per item
       </div>
-      <p className="max-w-40 text-[10px] leading-snug text-stone-500">Runs once for each item in the list; read that item with Current Item.</p>
+      <Help className="max-w-40 text-[10px] leading-snug text-stone-500">Runs once for each item in the list; read that item with Current Item.</Help>
     </div>
   );
 }
 
 /** Shown over an empty canvas: how a rule is built. */
 function EmptyCanvasHint() {
+  const { shown } = useHelp();
   return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-      <div className="max-w-md rounded-lg bg-popover/90 p-4 text-sm leading-relaxed text-stone-300">
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6" aria-hidden={!shown}>
+      <div
+        className={`max-w-md rounded-lg bg-popover/90 p-4 text-sm leading-relaxed text-stone-300 transition duration-300 ease-out motion-reduce:transition-none ${
+          shown ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
+        }`}
+      >
         <p className="mb-2 font-medium text-stone-100">Build a rule by wiring nodes left to right</p>
         <ol className="list-decimal space-y-1 pl-5">
           <li>Start with <b>Clothing Search</b> to get your clean items of one type.</li>
@@ -668,8 +674,9 @@ function EmptyCanvasHint() {
           <li>Connect it to <b>Wear This</b>. Its optional <i>Only if</i> input makes the rule apply only on some days.</li>
         </ol>
         <p className="mt-2 text-xs text-stone-400">
-          Drag nodes in from the left, or double-click / Shift+A here. Socket colors show what kind of value flows through a wire (see the key at top right); only compatible ones connect. Hover a node for what it
-          does, and use Test to try the rule before saving.
+          Drag nodes in from the left, or double-click / Shift+A here. Socket colors show what kind of value flows through a
+          wire (see the key at top right); only compatible ones connect. Hover a node for what it does, and use Test to try the rule before
+          saving.
         </p>
       </div>
     </div>
@@ -719,10 +726,10 @@ function TestPanel({ scope, ruleId, graph, tags, onHits }: { scope: RuleScope; r
   return (
     <aside className="w-72 shrink-0 space-y-3 overflow-y-auto border-l border-black bg-panel p-3 text-[12px]">
       <h3 className="text-sm font-semibold text-stone-100">Test</h3>
-      <p className="text-stone-400">
+      <Help className="text-[12px]">
         Runs this rule as it is now, unsaved changes included, on {scope.isDefaults ? 'your own wardrobe' : 'your clean clothes'} with the
         weather, date and day tags you set here. Wear This nodes that picked something are outlined in green on the canvas.
-      </p>
+      </Help>
       <div className="grid grid-cols-2 gap-2">
         {num('High °F', high, setHigh, -60, 130)}
         {num('Low °F', low, setLow, -60, 130)}
@@ -770,7 +777,7 @@ function TestPanel({ scope, ruleId, graph, tags, onHits }: { scope: RuleScope; r
         <div className="space-y-3">
           <div>
             <p className="font-medium text-stone-100">This rule</p>
-            <p className="text-[11px] text-stone-500">What this rule picks on its own.</p>
+            <Help className="text-[11px] text-stone-500">What this rule picks on its own.</Help>
             {result.picks.length === 0 ? (
               <p className="text-stone-500">Nothing</p>
             ) : (
@@ -783,7 +790,7 @@ function TestPanel({ scope, ruleId, graph, tags, onHits }: { scope: RuleScope; r
           </div>
           <div>
             <p className="font-medium text-stone-100">{scope.isDefaults ? 'All enabled default rules' : 'All enabled rules'}</p>
-            <p className="text-[11px] text-stone-500">The full outfit once every rule runs in order, so you can see if a higher rule takes the slot first.</p>
+            <Help className="text-[11px] text-stone-500">The full outfit once every rule runs in order, so you can see if a higher rule takes the slot first.</Help>
             {result.outfit.items.map((i) => (
               <div key={i.id} className="mt-1 flex items-center gap-2">
                 <ItemThumb item={i} size="sm" />

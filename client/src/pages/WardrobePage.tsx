@@ -263,7 +263,7 @@ function ItemForm({
                 setRemoveImage(false);
               }}
             />
-            <p className="text-xs text-stone-500">Optional. JPEG, PNG, WebP or GIF; counts toward your photo storage. Without one, the item's color is shown.</p>
+            <Help className="text-xs text-stone-500">Optional. JPEG, PNG, WebP or GIF; counts toward your photo storage. Without one, the item's color is shown.</Help>
             {(item?.imageUrl || file) && !removeImage && (
               <button type="button" className="text-xs text-rose-400 hover:underline" onClick={() => { setFile(null); setRemoveImage(true); }}>
                 Remove photo
@@ -290,29 +290,29 @@ function ItemForm({
               <input id="color" type="color" className="h-9 w-12 cursor-pointer rounded border border-edge" value={color} onChange={(e) => setColor(e.target.value)} />
               <input className="input font-mono" value={color} pattern="#[0-9a-fA-F]{6}" onChange={(e) => setColor(e.target.value)} />
             </div>
-            <p className="mt-1 text-xs text-stone-500">The main color. Rules use it to filter by color or find items that go together.</p>
+            <Help className="mt-1 text-xs text-stone-500">The main color. Rules use it to filter by color or find items that go together.</Help>
           </div>
         </div>
         <div>
           <label className="label" htmlFor="warmth">Warmth: {warmth} <span className="font-normal text-stone-500">({['', 'very light', 'light', 'medium', 'warm', 'very warm'][warmth]})</span></label>
           <input id="warmth" type="range" min={1} max={5} className="w-full accent-orange-500" value={warmth} onChange={(e) => setWarmth(Number(e.target.value))} />
-          <p className="text-xs text-stone-500">How warm it keeps you. Weather rules use it, e.g. only warmth 4+ on cold days.</p>
+          <Help className="text-xs text-stone-500">How warm it keeps you. Weather rules use it, e.g. only warmth 4+ on cold days.</Help>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="label" htmlFor="limit">Wears between washes</label>
             <NumberInput id="limit" min={1} max={100} required className="input" value={wearLimit} onChange={setWearLimit} />
-            <p className="mt-1 text-xs text-stone-500">E.g. 1 for a T-shirt, 4 for jeans.</p>
+            <Help className="mt-1 text-xs text-stone-500">E.g. 1 for a T-shirt, 4 for jeans.</Help>
           </div>
           <div>
             <label className="label" htmlFor="count">Worn since last wash</label>
             <NumberInput id="count" min={0} max={1000} required className="input" value={wearCount} onChange={setWearCount} />
-            <p className="mt-1 text-xs text-stone-500">Counted for you when you mark outfits worn; change it only to correct it.</p>
+            <Help className="mt-1 text-xs text-stone-500">Counted for you when you mark outfits worn; change it only to correct it.</Help>
           </div>
         </div>
         <div>
           <p className="label">Tags</p>
-          <p className="-mt-1 mb-1.5 text-xs text-stone-500">Click to toggle. Rules can pick items by tag, or match them to tags on the day.</p>
+          <Help className="-mt-1 mb-1.5 text-xs text-stone-500">Click to toggle. Rules can pick items by tag, or match them to tags on the day.</Help>
           <div className="flex flex-wrap items-center gap-1.5">
             {tags.map((t) => <TagChip key={t.id} tag={t} active={tagIds.has(t.id)} onClick={() => toggleTag(t.id)} />)}
             {!newTag && (
