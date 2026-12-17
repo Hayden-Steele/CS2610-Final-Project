@@ -4,7 +4,7 @@ import { api, errorMessage } from '../api/client';
 import { ITEM_TYPE_LABELS, ITEM_TYPES, type Item, type ItemType, type OutfitItem, type TodayResponse } from '../api/types';
 import { useApi } from '../api/useApi';
 import ItemThumb from '../components/ItemThumb';
-import { Alert, Modal, PageHeader, Spinner, WarmthDots } from '../components/ui';
+import { Alert, Help, Modal, PageHeader, Spinner, WarmthDots } from '../components/ui';
 import { weatherEmoji } from '../components/WeatherSummary';
 import { formatDate } from '../lib';
 
@@ -37,6 +37,14 @@ export default function DashboardPage() {
       <PageHeader
         title="Today"
         subtitle={formatDate(data.date)}
+        help={
+          <>
+            Your enabled <Link to="/rules" className="text-accent-fg hover:underline">rules</Link> run in order and the first one to pick an item
+            for a slot gets it. A shirt and pants are always filled, with a random clean item if no rule chose one. The suggestion is saved, so it
+            stays the same all day unless you ask for a new one. When you get dressed, press <span className="text-stone-200">I wore this</span>{' '}
+            to count a wear on each item.
+          </>
+        }
         actions={
           <>
             <button className="btn-secondary" disabled={busy || outfit.worn} onClick={() => act(() => api('/outfits/today/regenerate', { method: 'POST' }))}>
@@ -64,18 +72,35 @@ export default function DashboardPage() {
           {outfit.warnings.map((w) => (
             <Alert key={w} kind="warning">{w}</Alert>
           ))}
-          {outfit.worn && <Alert kind="success">Worn</Alert>}
+          {outfit.worn && (
+            <Alert kind="success">
+              Worn: each item's wear count went up by one. Items that reach their wear limit move to{' '}
+              <Link to="/laundry" className="underline">Laundry</Link> and are left out of suggestions until washed. Undo if you marked this by mistake.
+            </Alert>
+          )}
           {outfit.items.length === 0 ? (
             <div className="card p-8 text-center">
               <p className="font-medium">No outfit</p>
-              <Link to="/wardrobe" className="mt-2 inline-block text-sm text-accent-fg hover:underline">Wardrobe →</Link>
+              <Help className="mx-auto mt-1">
+                Nothing clean could be picked. Add clothes to your wardrobe, or mark worn items as washed in Laundry.
+              </Help>
+              <div className="mt-2 flex justify-center gap-4 text-sm">
+                <Link to="/wardrobe" className="text-accent-fg hover:underline">Wardrobe →</Link>
+                <Link to="/laundry" className="text-accent-fg hover:underline">Laundry →</Link>
+              </div>
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {ITEM_TYPES.map((slot) => (
-                <SlotCard key={slot} slot={slot} item={bySlot.get(slot)} />
-              ))}
-            </div>
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {ITEM_TYPES.map((slot) => (
+                  <SlotCard key={slot} slot={slot} item={bySlot.get(slot)} />
+                ))}
+              </div>
+              <Help>
+                The tag under each item says why it's there: the rule that picked it, a random fill-in, or your own choice. Hoodies, jackets and
+                coats only appear when a rule adds them, so an empty one of those slots just means no rule asked for it today.
+              </Help>
+            </>
           )}
         </section>
 
@@ -92,13 +117,22 @@ export default function DashboardPage() {
               </div>
               <p className="mt-3 text-sm text-stone-300">💧 {weather.day.precipChance ?? 0}%</p>
               {data.locationName && <p className="mt-1 text-xs text-stone-500">📍 {data.locationName}</p>}
-              {weather.stale && <p className="mt-2 text-xs text-amber-300">Cached forecast</p>}
+              {weather.stale && (
+                <p className="mt-2 text-xs text-amber-300">Cached forecast: the weather service couldn't be reached, so this is the last one received.</p>
+              )}
+              <Help className="mt-3 border-t border-edge pt-3 text-xs">
+                From the National Weather Service. The forecast doesn't change your outfit by itself: rules read it with the Weather node, for
+                example to add a jacket when rain is likely.
+              </Help>
             </div>
           ) : (
             <p className="text-sm text-stone-400">
               {weather.problem ?? 'No forecast'}{' '}
               {!data.locationName && <Link to="/settings" className="text-accent-fg hover:underline">Set location</Link>}
             </p>
+          )}
+          {!weather.day && (
+            <Help className="mt-2 text-xs">Without a forecast, rules that check the weather have nothing to compare against and may not pick anything.</Help>
           )}
         </aside>
       </div>
@@ -160,6 +194,10 @@ function OverrideModal({ current, onClose, onSave }: { current: OutfitItem[]; on
         <Spinner />
       ) : (
         <div className="space-y-5">
+          <Help>
+            Pick at most one item for each slot, or None. Faded items marked 🧺 have reached their wear limit; you can still choose them, and
+            you'll get a reminder that they're due for a wash. Your choice replaces today's suggestion.
+          </Help>
           {ITEM_TYPES.map((slot) => {
             const options = data.items.filter((i) => i.type === slot).sort((a, b) => Number(b.clean) - Number(a.clean));
             return (

@@ -4,7 +4,7 @@ import type { Tag, TagCalendar, TagDateOverride } from '../api/types';
 import { useApi } from '../api/useApi';
 import { MonthNav, startOfMonth } from '../components/MonthNav';
 import { TagChip, TagEditor } from '../components/Tags';
-import { Alert, PageHeader, Spinner } from '../components/ui';
+import { Alert, Help, PageHeader, Spinner } from '../components/ui';
 import { WEEKDAY_SHORT, monthGrid, parseDate, toDateString } from '../lib';
 
 type DateState = 'on' | 'off' | 'default';
@@ -72,12 +72,24 @@ export default function SchedulePage() {
 
   return (
     <div>
-      <PageHeader title="Schedule" actions={<MonthNav month={month} onChange={setMonth} />} />
+      <PageHeader
+        title="Schedule"
+        actions={<MonthNav month={month} onChange={setMonth} />}
+        help={
+          <>
+            Tag your days with what's going on, like Work, Gym or Church, so rules can dress you for it with the Day Has Tag and Day Tags
+            nodes. These are the same tags you put on clothes, which lets a rule match Work shirts to Work days.
+          </>
+        }
+      />
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
 
       <div className="grid gap-6 xl:grid-cols-[22rem_1fr]">
         <section className="card h-fit p-4">
-          <h2 className="mb-2 font-semibold">Tags</h2>
+          <h2 className="font-semibold">Tags</h2>
+          <Help className="mb-3 text-xs">
+            The letters are the days of the week, Sunday first. Click them to make a tag repeat every week on those days.
+          </Help>
           {tagsApi.loading && !tagsApi.data ? (
             <Spinner />
           ) : (
@@ -114,6 +126,16 @@ export default function SchedulePage() {
               <TagChip key={t.id} tag={t} active={brush === t.id} onClick={() => setBrush(t.id)} />
             ))}
           </div>
+          <Help className="border-b border-edge px-4 py-2 text-xs">
+            {brushTag ? (
+              <>
+                Pick a tag above, then click a day, or drag across several, to add or remove <b className="text-stone-200">{brushTag.name}</b>{' '}
+                on just those dates. A crossed-out tag was removed from a day it normally repeats on.
+              </>
+            ) : (
+              'Create a tag on the left to start scheduling.'
+            )}
+          </Help>
           <div className="grid grid-cols-7 border-b border-edge bg-canvas text-center text-xs font-medium text-stone-400">
             {WEEKDAY_SHORT.map((d) => <div key={d} className="py-2">{d}</div>)}
           </div>

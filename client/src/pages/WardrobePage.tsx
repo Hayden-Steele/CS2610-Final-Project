@@ -6,7 +6,7 @@ import { formatBytes } from '../lib';
 import ItemThumb from '../components/ItemThumb';
 import NumberInput from '../components/NumberInput';
 import { ColorPicker, TAG_COLORS, TagChip, TagEditor } from '../components/Tags';
-import { Alert, EmptyState, Modal, PageHeader, Spinner, WarmthDots } from '../components/ui';
+import { Alert, EmptyState, Help, Modal, PageHeader, Spinner, WarmthDots } from '../components/ui';
 
 type Filter = 'all' | ItemType;
 
@@ -51,6 +51,13 @@ export default function WardrobePage() {
             </span>
           ) : undefined
         }
+        help={
+          <>
+            Everything the planner can choose from. An item's type decides which outfit slot it fills, and its warmth (1–5) and color are what
+            rules filter on. Each item can be worn a set number of times between washes; once it reaches that, it shows{' '}
+            <span className="text-amber-300">Needs wash</span> and is left out of suggestions until you mark it washed on the Laundry page.
+          </>
+        }
         actions={
           <>
             <button className="btn-secondary" onClick={() => setManagingTags(true)}>Tags</button>
@@ -70,7 +77,8 @@ export default function WardrobePage() {
         ))}
       </div>
       {tags.length > 0 && (
-        <div className="-mt-2 mb-5 flex flex-wrap gap-1.5">
+        <div className="-mt-2 mb-5 flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs text-stone-500">Show only items tagged:</span>
           {tags.map((t) => (
             <TagChip key={t.id} tag={t} active={tagFilter === t.id} onClick={() => setTagFilter(tagFilter === t.id ? null : t.id)} />
           ))}
@@ -81,7 +89,11 @@ export default function WardrobePage() {
       {loading && !data ? (
         <Spinner />
       ) : items.length === 0 ? (
-        <EmptyState title="No items" />
+        <EmptyState title="No items">
+          {data?.items.length
+            ? 'Nothing matches the type and tag filters above.'
+            : 'Add your clothes with + Add item. Start with shirts and pants: those two slots are filled in every outfit.'}
+        </EmptyState>
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {items.map((item) => (
@@ -128,6 +140,11 @@ export default function WardrobePage() {
 
       {managingTags && (
         <Modal title="Tags" onClose={() => setManagingTags(false)}>
+          <Help className="mb-3">
+            Tags group items (like Work or Formal) so rules can pick from them. They're the same tags you schedule on days on the Schedule
+            page, so a rule can match a Work shirt to a Work day. The number is how many items have each tag. Deleting a tag removes it from
+            every item and day.
+          </Help>
           <TagEditor
             endpoint="/tags"
             tags={tags}
@@ -246,6 +263,7 @@ function ItemForm({
                 setRemoveImage(false);
               }}
             />
+            <p className="text-xs text-stone-500">Optional. JPEG, PNG, WebP or GIF; counts toward your photo storage. Without one, the item's color is shown.</p>
             {(item?.imageUrl || file) && !removeImage && (
               <button type="button" className="text-xs text-rose-400 hover:underline" onClick={() => { setFile(null); setRemoveImage(true); }}>
                 Remove photo
@@ -272,24 +290,29 @@ function ItemForm({
               <input id="color" type="color" className="h-9 w-12 cursor-pointer rounded border border-edge" value={color} onChange={(e) => setColor(e.target.value)} />
               <input className="input font-mono" value={color} pattern="#[0-9a-fA-F]{6}" onChange={(e) => setColor(e.target.value)} />
             </div>
+            <p className="mt-1 text-xs text-stone-500">The main color. Rules use it to filter by color or find items that go together.</p>
           </div>
         </div>
         <div>
           <label className="label" htmlFor="warmth">Warmth: {warmth} <span className="font-normal text-stone-500">({['', 'very light', 'light', 'medium', 'warm', 'very warm'][warmth]})</span></label>
           <input id="warmth" type="range" min={1} max={5} className="w-full accent-orange-500" value={warmth} onChange={(e) => setWarmth(Number(e.target.value))} />
+          <p className="text-xs text-stone-500">How warm it keeps you. Weather rules use it, e.g. only warmth 4+ on cold days.</p>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="label" htmlFor="limit">Wears between washes</label>
             <NumberInput id="limit" min={1} max={100} required className="input" value={wearLimit} onChange={setWearLimit} />
+            <p className="mt-1 text-xs text-stone-500">E.g. 1 for a T-shirt, 4 for jeans.</p>
           </div>
           <div>
             <label className="label" htmlFor="count">Worn since last wash</label>
             <NumberInput id="count" min={0} max={1000} required className="input" value={wearCount} onChange={setWearCount} />
+            <p className="mt-1 text-xs text-stone-500">Counted for you when you mark outfits worn; change it only to correct it.</p>
           </div>
         </div>
         <div>
           <p className="label">Tags</p>
+          <p className="-mt-1 mb-1.5 text-xs text-stone-500">Click to toggle. Rules can pick items by tag, or match them to tags on the day.</p>
           <div className="flex flex-wrap items-center gap-1.5">
             {tags.map((t) => <TagChip key={t.id} tag={t} active={tagIds.has(t.id)} onClick={() => toggleTag(t.id)} />)}
             {!newTag && (

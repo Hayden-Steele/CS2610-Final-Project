@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { api, errorMessage } from '../api/client';
 import type { Rule } from '../api/types';
 import { useApi } from '../api/useApi';
-import { Alert, EmptyState, Modal, PageHeader, Spinner } from '../components/ui';
+import { Alert, EmptyState, Help, Modal, PageHeader, Spinner } from '../components/ui';
 
 /** Where a rules page reads and writes: the user's own rules, or the defaults new accounts get (admin). */
 export interface RuleScope {
@@ -76,15 +76,26 @@ export default function RulesPage({ scope = USER_RULES, tabs }: { scope?: RuleSc
       />
       {tabs}
       {scope.isDefaults && (
-        <p className="mb-4 text-sm text-stone-400">
+        <Help className="mb-4">
           New accounts start with a copy of these rules, in this order and switched on or off as set here. Changes don't affect existing accounts.
-        </p>
+        </Help>
+      )}
+      {!scope.isDefaults && (
+        <Help className="mb-4">
+          Rules decide what goes in your outfit. Each one is a small graph of nodes: it looks at your clean clothes, the weather, the date
+          and the day's tags, then hands items to a Wear This node. Every day they run from top to bottom, and a slot goes to the first rule
+          that fills it, so rules higher up win. Use the arrows to change the order, and untick On to skip a rule without deleting it.
+        </Help>
       )}
       {(error || actionError) && <div className="mb-4"><Alert>{error ?? actionError}</Alert></div>}
       {loading && !data ? (
         <Spinner />
       ) : rules.length === 0 ? (
-        <EmptyState title="No rules" />
+        <EmptyState title="No rules">
+          {scope.isDefaults
+            ? 'New accounts will start with no rules.'
+            : "Without rules every outfit is just a random clean shirt and pants. Add one with + New rule, or reset to the defaults."}
+        </EmptyState>
       ) : (
         <ol className="space-y-2">
           {rules.map((rule, i) => (

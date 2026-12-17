@@ -39,6 +39,11 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <div className="mb-6 text-center">
           <img src="/favicon.svg" alt="" className="mx-auto mb-3 h-12 w-12" />
           <h1 className="text-xl font-bold">{isLogin ? 'Log in' : 'Create account'}</h1>
+          <p className="mt-2 text-sm text-stone-400">
+            {isLogin
+              ? 'Plans each day’s outfit from your own clothes, the weather forecast and rules you set.'
+              : 'You’ll start with the default rules, which you can change any time. Next you’ll set your location so outfits can follow the weather.'}
+          </p>
         </div>
         <form onSubmit={submit} className="space-y-4">
           {!isLogin && (

@@ -18,14 +18,22 @@ export function Alert({ kind = 'error', children }: { kind?: 'error' | 'warning'
   return <div className={`rounded-lg border px-3 py-2 text-sm ${styles}`}>{children}</div>;
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+/** Muted text that explains what a page or section does. */
+export function Help({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <p className={`max-w-3xl text-sm leading-relaxed text-stone-400 ${className}`}>{children}</p>;
+}
+
+export function PageHeader({ title, subtitle, actions, help }: { title: string; subtitle?: ReactNode; actions?: ReactNode; help?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-stone-100">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-stone-400">{subtitle}</p>}
+    <div className="mb-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-stone-100">{title}</h1>
+          {subtitle && <p className="mt-1 text-sm text-stone-400">{subtitle}</p>}
+        </div>
+        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {help && <Help className="mt-3">{help}</Help>}
     </div>
   );
 }

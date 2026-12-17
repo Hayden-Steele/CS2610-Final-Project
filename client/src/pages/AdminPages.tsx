@@ -6,7 +6,7 @@ import { useApi } from '../api/useApi';
 import { useAuth } from '../auth/AuthContext';
 import LogsTable from '../components/LogsTable';
 import StorageLimitForm from '../components/StorageLimitForm';
-import { Alert, EmptyState, Modal, PageHeader, Spinner } from '../components/ui';
+import { Alert, EmptyState, Help, Modal, PageHeader, Spinner } from '../components/ui';
 import { formatBytes, formatDateTime } from '../lib';
 
 export function AdminTabs() {
@@ -52,6 +52,10 @@ export function AdminUsersPage() {
     <div>
       <PageHeader title="Admin" />
       <AdminTabs />
+      <Help className="mb-3">
+        Every account on this server. Storage is the space each user takes up: their rows in the database, their clothing photos and their
+        activity logs. Click a user to see details, reset their password, change their photo limit or delete them.
+      </Help>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <input className="input max-w-xs" placeholder="Search email or name" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="text-sm text-stone-400">
@@ -148,6 +152,7 @@ export function AdminUserPage() {
       <Link to="/admin" className="btn-ghost mb-3 -ml-3">← Users</Link>
       <PageHeader
         title={u.email}
+        help={isMe ? "This is your own account, so you can't remove your admin access or delete it here." : undefined}
         actions={
           <>
             <button className="btn-secondary" onClick={() => setModal('reset')}>Reset password</button>
@@ -214,7 +219,8 @@ export function AdminUserPage() {
         <p className="mt-2 text-xs text-stone-500">Limits new photo uploads. Photos already stored are kept even if they are over the limit.</p>
       </section>
 
-      <h2 className="mb-2 font-semibold">Activity</h2>
+      <h2 className="font-semibold">Activity</h2>
+      <Help className="mb-2 text-xs">Every request this user made to the API, newest first. Click a row for its details.</Help>
       <LogsTable userId={u.id} />
 
       {modal === 'reset' && <ResetPasswordModal user={u} onClose={() => setModal(null)} />}
@@ -269,6 +275,10 @@ function ResetPasswordModal({ user, onClose }: { user: AdminUser; onClose: () =>
         </div>
       ) : (
         <div className="space-y-3">
+          <Help>
+            The user's old password stops working and they're signed out on every device. A generated password is shown once, so copy it
+            and send it to them.
+          </Help>
           <label className="flex items-center gap-2 text-sm">
             <input type="radio" className="accent-accent" checked={mode === 'generate'} onChange={() => setMode('generate')} />
             Generate a temporary password
@@ -314,6 +324,7 @@ function DeleteUserModal({ user, onClose, onDeleted }: { user: AdminUser; onClos
           Permanently deletes <span className="font-semibold text-stone-100">{user.email}</span> with {user.counts.items} items,{' '}
           {user.counts.rules} rules, {user.counts.outfits} outfits and all photos ({formatBytes(user.bytes.images)}). Activity logs are kept.
         </p>
+        <p className="text-stone-400">Type the email address to confirm.</p>
         <input className="input" placeholder={user.email} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         {error && <Alert>{error}</Alert>}
         <div className="flex justify-end gap-2">
@@ -332,6 +343,10 @@ export function AdminLogsPage() {
     <div>
       <PageHeader title="Admin" />
       <AdminTabs />
+      <Help className="mb-3">
+        A record of every request to the API: who made it, what it did and whether it worked. Filter by user, action, status or IP, click an
+        IP or action to filter by it, and click a row to see the full details.
+      </Help>
       <LogsTable />
     </div>
   );

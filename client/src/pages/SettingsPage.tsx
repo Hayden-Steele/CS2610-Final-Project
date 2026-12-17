@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../api/client';
 import type { User } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { Alert, PageHeader } from '../components/ui';
+import { Alert, Help, PageHeader } from '../components/ui';
 
 interface Place {
   name: string;
@@ -75,6 +75,11 @@ export default function SettingsPage() {
           <h2 className="font-semibold">Location</h2>
           <span className="text-sm font-medium text-stone-200">{user?.locationName ?? 'Not set'}</span>
         </div>
+        <Help>
+          Where to get the weather forecast for. It comes from the National Weather Service, which only covers the United States. Search
+          for a city, use your browser's location, or type coordinates. Until this is set, rules that check the weather won't have a forecast
+          to work with.
+        </Help>
         <form onSubmit={searchPlaces} className="flex gap-2">
           <input className="input" placeholder="US city" value={search} onChange={(e) => setSearch(e.target.value)} minLength={2} required />
           <button className="btn-secondary" disabled={busy}>Search</button>
@@ -120,12 +125,16 @@ export default function SettingsPage() {
         <div>
           <label className="label" htmlFor="dn">Name</label>
           <input id="dn" className="input" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={80} />
+          <p className="mt-1 text-xs text-stone-500">Shown in the top bar. Leave blank to show your email.</p>
         </div>
         <div>
           <label className="label" htmlFor="tz">Time zone</label>
           <select id="tz" className="input" value={timezone} onChange={(e) => setTimezone(e.target.value)}>
             {(ZONES.includes(timezone) ? ZONES : [timezone, ...ZONES]).map((z) => <option key={z}>{z}</option>)}
           </select>
+          <p className="mt-1 text-xs text-stone-500">
+            Decides when your day starts: a new outfit is suggested after midnight here, and weekday rules and day tags follow this calendar.
+          </p>
         </div>
         <button className="btn-primary" disabled={busy}>Save profile</button>
       </form>

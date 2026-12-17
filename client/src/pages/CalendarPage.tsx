@@ -4,7 +4,7 @@ import { useApi } from '../api/useApi';
 import ItemThumb from '../components/ItemThumb';
 import { MonthNav, startOfMonth } from '../components/MonthNav';
 import { TagChip } from '../components/Tags';
-import { Alert, PageHeader, Spinner } from '../components/ui';
+import { Alert, Help, PageHeader, Spinner } from '../components/ui';
 import { WeatherLine } from '../components/WeatherSummary';
 import { WEEKDAY_SHORT, formatDate, monthGrid, parseDate, toDateString } from '../lib';
 
@@ -47,6 +47,13 @@ export default function CalendarPage() {
     <div>
       <PageHeader
         title="Calendar"
+        help={
+          <>
+            Past days show what you wore. Today and the next 6 days are predictions: the planner runs your rules on each day's forecast and
+            day tags, and counts the wears as it goes without washing anything, so ⚠️ marks a day you'd run out of clean clothes. Predictions
+            aren't saved, and shift when the forecast, your rules or your wardrobe change.
+          </>
+        }
         actions={<MonthNav month={month} onChange={(m) => { setMonth(m); setSelected(null); }} />}
       />
       {error && <Alert>{error}</Alert>}
@@ -59,6 +66,9 @@ export default function CalendarPage() {
             <div className="flex gap-3 text-xs text-stone-400">
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Worn</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-accent" /> Predicted</span>
+              <span className="flex items-center gap-1" title="An outfit was suggested or chosen, but never marked as worn">
+                <span className="h-2 w-2 rounded-full bg-widget" /> Not marked worn
+              </span>
             </div>
           </div>
           <div className="grid grid-cols-7 border-b border-edge bg-canvas text-center text-xs font-medium text-stone-400">
@@ -125,7 +135,9 @@ export default function CalendarPage() {
             <div className="mt-2 flex flex-wrap gap-1">{tagsOn(active).map((t) => <TagChip key={t.id} tag={t} />)}</div>
           )}
           {!activeEntry ? (
-            <p className="mt-3 text-sm text-stone-400">No outfit</p>
+            <p className="mt-3 text-sm text-stone-400">
+              {active > today ? 'No outfit. Predictions only reach a week ahead, as far as the forecast goes.' : 'No outfit was recorded for this day.'}
+            </p>
           ) : (
             <div className="mt-4 space-y-3">
               {activeEntry.items.map((i) => (
@@ -139,6 +151,9 @@ export default function CalendarPage() {
               ))}
               {activeEntry.items.length === 0 && <p className="text-sm text-stone-400">No outfit</p>}
               {activeEntry.warnings.map((w) => <Alert key={w} kind="warning">{w}</Alert>)}
+              {activeEntry.kind === 'prediction' && (
+                <Help className="text-xs">A guess, not a plan: the real outfit is picked on the day and can differ if anything changes.</Help>
+              )}
             </div>
           )}
         </aside>
