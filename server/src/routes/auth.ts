@@ -40,8 +40,8 @@ authRouter.post('/register', async (req, res) => {
     const created = rows[0]!;
     // Copy the default rules (set by an admin) into the new account.
     await client.query(
-      `INSERT INTO rules (user_id, name, priority, enabled, graph)
-       SELECT $1, name, priority, enabled, graph FROM default_rules ORDER BY priority, id`,
+      `INSERT INTO rules (user_id, name, description, priority, enabled, graph)
+       SELECT $1, name, description, priority, enabled, graph FROM default_rules ORDER BY priority, id`,
       [created.id],
     );
     return created;

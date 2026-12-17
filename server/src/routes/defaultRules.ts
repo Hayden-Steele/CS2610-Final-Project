@@ -8,7 +8,7 @@ import { audit } from '../middleware/requestLog.js';
 import { BLANK_RULE_GRAPH } from '../rules/starters.js';
 import type { RuleGraph } from '../rules/types.js';
 import { graphSchema, validateGraph } from '../rules/validate.js';
-import { runRuleTest, testBodySchema, toRuleDto, type RuleRow } from './rules.js';
+import { descriptionSchema, runRuleTest, testBodySchema, toRuleDto, type RuleRow } from './rules.js';
 
 /**
  * The rules every new account starts with (admin only; mounted under /api/admin).
@@ -39,13 +39,15 @@ defaultRulesRouter.get('/', async (_req, res) => {
 });
 
 defaultRulesRouter.post('/', async (req, res) => {
-  const body = z.object({ name: z.string().trim().min(1).max(100), graph: z.unknown().optional() }).parse(req.body);
+  const body = z
+    .object({ name: z.string().trim().min(1).max(100), description: descriptionSchema.optional(), graph: z.unknown().optional() })
+    .parse(req.body);
   const graph = body.graph === undefined ? BLANK_RULE_GRAPH : parseGraph(body.graph);
   const { rows } = await query<RuleRow>(
-    `INSERT INTO default_rules (name, priority, graph)
-     VALUES ($1, (SELECT COALESCE(max(priority) + 1, 0) FROM default_rules), $2)
+    `INSERT INTO default_rules (name, description, priority, graph)
+     VALUES ($1, $2, (SELECT COALESCE(max(priority) + 1, 0) FROM default_rules), $3)
      RETURNING *`,
-    [body.name, JSON.stringify(graph)],
+    [body.name, body.description ?? '', JSON.stringify(graph)],
   );
   audit(req, 'admin.default_rule_create', { entityType: 'default_rule', entityId: rows[0]!.id, details: { name: body.name } });
   res.status(201).json({ rule: toRuleDto(rows[0]!) });
@@ -86,15 +88,21 @@ defaultRulesRouter.get('/:id', async (req, res) => {
 defaultRulesRouter.put('/:id', async (req, res) => {
   const rule = await getDefaultRule(idParam(req.params.id));
   const body = z
-    .object({ name: z.string().trim().min(1).max(100).optional(), enabled: z.boolean().optional(), graph: z.unknown().optional() })
+    .object({
+      name: z.string().trim().min(1).max(100).optional(),
+      description: descriptionSchema.optional(),
+      enabled: z.boolean().optional(),
+      graph: z.unknown().optional(),
+    })
     .parse(req.body);
   const graph = body.graph === undefined ? rule.graph : parseGraph(body.graph);
   const { rows } = await query<RuleRow>(
-    'UPDATE default_rules SET name = $1, enabled = $2, graph = $3, updated_at = now() WHERE id = $4 RETURNING *',
-    [body.name ?? rule.name, body.enabled ?? rule.enabled, JSON.stringify(graph), rule.id],
+    'UPDATE default_rules SET name = $1, enabled = $2, graph = $3, description = $4, updated_at = now() WHERE id = $5 RETURNING *',
+    [body.name ?? rule.name, body.enabled ?? rule.enabled, JSON.stringify(graph), body.description ?? rule.description, rule.id],
   );
   const changes: Record<string, unknown> = {};
   if (body.name !== undefined && body.name !== rule.name) changes.name = { from: rule.name, to: body.name };
+  if (body.description !== undefined && body.description !== rule.description) changes.description = true;
   if (body.enabled !== undefined && body.enabled !== rule.enabled) changes.enabled = { from: rule.enabled, to: body.enabled };
   if (body.graph !== undefined && stableStringify(graph) !== stableStringify(rule.graph)) changes.graph = true;
   audit(req, 'admin.default_rule_update', { entityType: 'default_rule', entityId: rule.id, details: { name: rows[0]!.name, changes } });

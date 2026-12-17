@@ -160,8 +160,10 @@ function Editor({ defs, rule: initial, tags, scope }: EditorData) {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges);
   const [name, setName] = useState(initial.name);
   const [enabled, setEnabled] = useState(initial.enabled);
+  const [description, setDescription] = useState(initial.description);
+  const [showDescription, setShowDescription] = useState(initial.description !== '');
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
-    JSON.stringify({ name: initial.name, enabled: initial.enabled, graph: fromFlow(start.nodes, start.edges) }),
+    JSON.stringify({ name: initial.name, enabled: initial.enabled, description: initial.description, graph: fromFlow(start.nodes, start.edges) }),
   );
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ kind: 'error' | 'success'; message: string; details?: string[] } | null>(null);
@@ -175,7 +177,7 @@ function Editor({ defs, rule: initial, tags, scope }: EditorData) {
   const { screenToFlowPosition, fitView } = useReactFlow();
 
   const graph = useMemo(() => fromFlow(nodes, edges), [nodes, edges]);
-  const dirty = JSON.stringify({ name, enabled, graph }) !== savedSnapshot;
+  const dirty = JSON.stringify({ name, enabled, description, graph }) !== savedSnapshot;
 
   useEffect(() => {
     if (!dirty) return;
@@ -370,7 +372,7 @@ function Editor({ defs, rule: initial, tags, scope }: EditorData) {
       const chosen = selected.length ? selected : nodes;
       if (chosen.length === 0 || !e.clipboardData) return;
       e.preventDefault();
-      e.clipboardData.setData('text/plain', copyText(fromFlow(chosen, edges), defMap, tags));
+      e.clipboardData.setData('text/plain', copyText(fromFlow(chosen, edges), defMap, tags, selected.length ? undefined : description));
       const n = chosen.length;
       setStatus({ kind: 'success', message: `Copied ${selected.length ? '' : 'the whole rule: '}${n} node${n === 1 ? '' : 's'}.` });
     };
@@ -402,6 +404,11 @@ function Editor({ defs, rule: initial, tags, scope }: EditorData) {
       );
       setNodes((ns) => [...ns.map((n) => ({ ...n, selected: false })), ...flow.nodes.map((n) => ({ ...n, selected: true }))]);
       setEdges((es) => [...es, ...flow.edges]);
+      // Pasting a whole copied rule brings its description, unless this rule already has one.
+      if (pasted.description && !description.trim()) {
+        setDescription(pasted.description);
+        setShowDescription(true);
+      }
       const n = g.nodes.length;
       setStatus({ kind: details.length ? 'error' : 'success', message: `Pasted ${n} node${n === 1 ? '' : 's'}.`, details });
     };
@@ -411,7 +418,7 @@ function Editor({ defs, rule: initial, tags, scope }: EditorData) {
       document.removeEventListener('copy', onCopy);
       document.removeEventListener('paste', onPaste);
     };
-  }, [search, nodes, edges, defMap, tags, screenToFlowPosition, setNodes, setEdges]);
+  }, [search, nodes, edges, defMap, tags, description, screenToFlowPosition, setNodes, setEdges]);
 
   // Blender shortcuts: Shift+A add, Shift+D duplicate, Home frame all, Ctrl/⌘+A select all. (X / Delete delete via React Flow.)
   useEffect(() => {
@@ -453,9 +460,10 @@ function Editor({ defs, rule: initial, tags, scope }: EditorData) {
     setSaving(true);
     setStatus(null);
     try {
-      const { rule } = await api<{ rule: Rule }>(`${scope.api}/${initial.id}`, { method: 'PUT', body: { name, enabled, graph } });
-      setSavedSnapshot(JSON.stringify({ name: rule.name, enabled: rule.enabled, graph }));
+      const { rule } = await api<{ rule: Rule }>(`${scope.api}/${initial.id}`, { method: 'PUT', body: { name, enabled, description, graph } });
+      setSavedSnapshot(JSON.stringify({ name: rule.name, enabled: rule.enabled, description: rule.description, graph }));
       setName(rule.name);
+      setDescription(rule.description);
       setStatus({ kind: 'success', message: 'Saved.' });
     } catch (err) {
       setStatus({ kind: 'error', message: err instanceof ApiError ? err.message : errorMessage(err), details: err instanceof ApiError ? err.details : [] });
@@ -480,6 +488,13 @@ function Editor({ defs, rule: initial, tags, scope }: EditorData) {
             <input type="checkbox" className="h-3.5 w-3.5 accent-accent" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
             Enabled
           </label>
+          <button
+            className={`rounded px-2 py-1 ${showDescription ? 'bg-raised text-stone-100' : 'text-stone-300 hover:bg-raised'}`}
+            onClick={() => setShowDescription(!showDescription)}
+            title="A note shown with this rule in the rules list"
+          >
+            📝 Description{!showDescription && description.trim() ? ' •' : ''}
+          </button>
           <div className="ml-auto flex items-center gap-2">
             {dirty && <span className="text-xs text-amber-400">Unsaved</span>}
             <span
@@ -496,6 +511,19 @@ function Editor({ defs, rule: initial, tags, scope }: EditorData) {
             </button>
           </div>
         </div>
+        {showDescription && (
+          <div className="border-b border-black bg-surface px-3 py-2">
+            <textarea
+              className="block w-full max-w-3xl resize-y rounded border border-edge bg-canvas px-2 py-1 text-sm text-stone-100 outline-none placeholder:text-stone-500 focus:border-accent"
+              rows={2}
+              maxLength={2000}
+              placeholder="What does this rule do? Shown with it in the rules list."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              aria-label="Rule description"
+            />
+          </div>
+        )}
         {status && (
           <div className="border-b border-black px-3 py-2">
             <Alert kind={status.kind}>

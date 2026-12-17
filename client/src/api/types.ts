@@ -213,6 +213,8 @@ export interface RuleGraph {
 export interface Rule {
   id: number;
   name: string;
+  /** A note shown with the rule in the rules list. */
+  description: string;
   priority: number;
   enabled: boolean;
   graph: RuleGraph;

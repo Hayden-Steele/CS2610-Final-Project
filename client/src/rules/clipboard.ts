@@ -15,12 +15,14 @@ interface ClipboardData {
   edges: RuleGraph['edges'];
   /** Names of the tags the nodes point at. Tag ids differ between accounts, so paste matches by name. */
   tags: Array<{ id: number; name: string }>;
+  /** The rule's description, when the whole rule was copied. */
+  description?: string;
 }
 
 const tagFields = (def: NodeTypeDef | undefined) => def?.fields.filter((f) => f.kind === 'tag').map((f) => f.id) ?? [];
 
 /** Serializes some nodes and the wires between them. */
-export function copyText(graph: RuleGraph, defs: Map<string, NodeTypeDef>, tags: Tag[]): string {
+export function copyText(graph: RuleGraph, defs: Map<string, NodeTypeDef>, tags: Tag[], description?: string): string {
   const ids = new Set(graph.nodes.map((n) => n.id));
   const tagIds = new Set<number>();
   for (const n of graph.nodes) {
@@ -32,6 +34,7 @@ export function copyText(graph: RuleGraph, defs: Map<string, NodeTypeDef>, tags:
     nodes: graph.nodes,
     edges: graph.edges.filter((e) => ids.has(e.source) && ids.has(e.target)),
     tags: tags.filter((t) => tagIds.has(t.id)).map((t) => ({ id: t.id, name: t.name })),
+    ...(description ? { description } : {}),
   };
   return JSON.stringify(data, null, 2);
 }
@@ -42,6 +45,7 @@ export interface PasteResult {
   skippedTypes: string[];
   /** Tag names that don't exist here; those fields were cleared. */
   missingTags: string[];
+  description?: string;
 }
 
 /**
@@ -104,5 +108,6 @@ export function parsePaste(text: string, defs: Map<string, NodeTypeDef>, tags: T
     edges.push({ id: `${source}.${e.sourceHandle}_${target}.${e.targetHandle}`, source, sourceHandle: e.sourceHandle, target, targetHandle: e.targetHandle });
   }
 
-  return { graph: { nodes, edges }, skippedTypes: [...skippedTypes], missingTags: [...missingTags] };
+  const description = typeof data.description === 'string' ? data.description.slice(0, 2000) : undefined;
+  return { graph: { nodes, edges }, skippedTypes: [...skippedTypes], missingTags: [...missingTags], description };
 }

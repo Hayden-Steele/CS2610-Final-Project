@@ -23,6 +23,7 @@ export const rulesRouter = Router();
 export interface RuleRow {
   id: number;
   name: string;
+  description: string;
   priority: number;
   enabled: boolean;
   graph: RuleGraph;
@@ -30,9 +31,13 @@ export interface RuleRow {
   updated_at: Date;
 }
 
+/** A rule's note, shown with it in the rules list. */
+export const descriptionSchema = z.string().trim().max(2000);
+
 export const toRuleDto = (r: RuleRow) => ({
   id: r.id,
   name: r.name,
+  description: r.description,
   priority: r.priority,
   enabled: r.enabled,
   graph: r.graph,
@@ -63,13 +68,15 @@ rulesRouter.get('/', async (req, res) => {
 });
 
 rulesRouter.post('/', async (req, res) => {
-  const body = z.object({ name: z.string().trim().min(1).max(100), graph: z.unknown().optional() }).parse(req.body);
+  const body = z
+    .object({ name: z.string().trim().min(1).max(100), description: descriptionSchema.optional(), graph: z.unknown().optional() })
+    .parse(req.body);
   const graph = body.graph === undefined ? BLANK_RULE_GRAPH : await parseGraph(uid(req), body.graph);
   const { rows } = await query<RuleRow>(
-    `INSERT INTO rules (user_id, name, priority, graph)
-     VALUES ($1, $2, (SELECT COALESCE(max(priority) + 1, 0) FROM rules WHERE user_id = $1), $3)
+    `INSERT INTO rules (user_id, name, description, priority, graph)
+     VALUES ($1, $2, $3, (SELECT COALESCE(max(priority) + 1, 0) FROM rules WHERE user_id = $1), $4)
      RETURNING *`,
-    [uid(req), body.name, JSON.stringify(graph)],
+    [uid(req), body.name, body.description ?? '', JSON.stringify(graph)],
   );
   audit(req, 'rule.create', { entityType: 'rule', entityId: rows[0]!.id, details: { name: body.name, nodes: graph.nodes.length } });
   res.status(201).json({ rule: toRuleDto(rows[0]!) });
@@ -185,16 +192,22 @@ rulesRouter.put('/:id', async (req, res) => {
   const userId = uid(req);
   const rule = await getOwnedRule(userId, idParam(req.params.id));
   const body = z
-    .object({ name: z.string().trim().min(1).max(100).optional(), enabled: z.boolean().optional(), graph: z.unknown().optional() })
+    .object({
+      name: z.string().trim().min(1).max(100).optional(),
+      description: descriptionSchema.optional(),
+      enabled: z.boolean().optional(),
+      graph: z.unknown().optional(),
+    })
     .parse(req.body);
   const graph = body.graph === undefined ? rule.graph : await parseGraph(uid(req), body.graph);
   const { rows } = await query<RuleRow>(
-    `UPDATE rules SET name = $1, enabled = $2, graph = $3, updated_at = now()
-      WHERE id = $4 AND user_id = $5 RETURNING *`,
-    [body.name ?? rule.name, body.enabled ?? rule.enabled, JSON.stringify(graph), rule.id, userId],
+    `UPDATE rules SET name = $1, enabled = $2, graph = $3, description = $4, updated_at = now()
+      WHERE id = $5 AND user_id = $6 RETURNING *`,
+    [body.name ?? rule.name, body.enabled ?? rule.enabled, JSON.stringify(graph), body.description ?? rule.description, rule.id, userId],
   );
   const changes: Record<string, unknown> = {};
   if (body.name !== undefined && body.name !== rule.name) changes.name = { from: rule.name, to: body.name };
+  if (body.description !== undefined && body.description !== rule.description) changes.description = true;
   if (body.enabled !== undefined && body.enabled !== rule.enabled) changes.enabled = { from: rule.enabled, to: body.enabled };
   if (body.graph !== undefined && stableStringify(graph) !== stableStringify(rule.graph)) {
     changes.graph = {

@@ -88,6 +88,7 @@ export default function RulesPage({ scope = USER_RULES, tabs }: { scope?: RuleSc
               </div>
               <Link to={`${scope.route}/${rule.id}`} className="min-w-0 flex-1">
                 <p className="truncate font-medium hover:text-accent-fg">{rule.name}</p>
+                {rule.description && <p className="line-clamp-3 whitespace-pre-line text-sm text-stone-400">{rule.description}</p>}
                 <p className="text-xs text-stone-500">
                   {rule.graph.nodes.filter((n) => n.type !== 'note').length} nodes · {new Date(rule.updatedAt).toLocaleDateString()}
                 </p>
